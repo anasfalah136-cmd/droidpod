@@ -1,0 +1,4 @@
+{
+  "name": "DroidPod: give your AI agent a real Android phone",
+  "description": "Connect a spare Android phone to your AI agent. It uses real apps, browses signed-in sites in a built-in Chromium browser and runs multi-step TypeScript right on the phone. One APK."
+}

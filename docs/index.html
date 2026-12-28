@@ -310,6 +310,27 @@ html[data-demo-theme="kr"] .theme-default,html:not([data-demo-theme="kr"]) .them
 .cur .rim{fill:none;stroke:#fff;stroke-width:3.5;stroke-linejoin:round}
 .cur .body{fill:#2E86FF}
 .cur-burst{position:absolute;left:-34px;top:-34px;width:68px;height:68px;border-radius:50%;opacity:0;background:radial-gradient(closest-side,#fff 0,rgba(255,255,255,.55) 38%,rgba(46,144,255,.55) 72%,rgba(46,144,255,0) 100%)}
+.ai-thought{position:absolute;left:0;top:0;z-index:12;max-width:224px;min-width:118px;padding:9px 12px;border-radius:14px;background:rgba(11,18,32,.94);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(90,176,255,.46);box-shadow:0 12px 28px rgba(0,0,0,.46),inset 0 1px 0 rgba(255,255,255,.1);color:#F3F7FF;font:500 12.5px/1.38 var(--app);pointer-events:none;opacity:0;transform:translate3d(var(--tx,0px),var(--ty,0px),0);transform-origin:var(--tail-x,50%) 100%;transition:opacity .2s var(--ease);will-change:transform,opacity}
+.ai-thought.show{opacity:1}
+.ai-thought[data-side="bottom"]{transform-origin:var(--tail-x,50%) 0%}
+.ai-thought::after{content:"";position:absolute;left:var(--tail-x,50%);width:9px;height:9px;margin-left:-4.5px;background:rgba(11,18,32,.96);border-right:1px solid rgba(90,176,255,.46);border-bottom:1px solid rgba(90,176,255,.46);transform:rotate(45deg)}
+.ai-thought[data-side="top"]::after{bottom:-5.5px}
+.ai-thought[data-side="bottom"]::after{top:-5.5px;border-right:0;border-bottom:0;border-left:1px solid rgba(90,176,255,.46);border-top:1px solid rgba(90,176,255,.46)}
+.ai-thought[data-tail="none"]::after{display:none}
+.ai-thought-h{display:flex;align-items:center;gap:6px;margin-bottom:3px;font:600 11px/1.1 var(--sans);letter-spacing:.02em;color:#85C5FF}
+.ai-thought-dots{display:inline-flex;align-items:center;gap:2.5px;margin-inline-start:auto}
+.ai-thought-dots i{width:4px;height:4px;border-radius:50%;background:#5AB0FF;opacity:.35;animation:thought-dot 1.2s ease-in-out infinite}
+.ai-thought-dots i:nth-child(2){animation-delay:.18s}
+.ai-thought-dots i:nth-child(3){animation-delay:.36s}
+.ai-thought-txt{margin:0;color:#F3F7FF;font-weight:500;overflow-wrap:break-word;word-break:normal}
+html[lang="ko"] .ai-thought-txt{word-break:keep-all}
+.ai-thought.done{border-color:rgba(86,211,100,.52)}
+.ai-thought.done .ai-thought-h{color:#56D364}
+.ai-thought.done .ai-thought-dots i{background:#56D364;opacity:.95;animation:none}
+.ai-thought.done::after{border-color:rgba(86,211,100,.52)}
+@keyframes thought-dot{0%,80%,100%{opacity:.28;transform:translateY(0)}40%{opacity:1;transform:translateY(-2px)}}
+html.og .ai-thought{display:none}
+@media (prefers-reduced-motion:reduce){.ai-thought{transition:none}.ai-thought-dots i{animation:none;opacity:.85}}
 
 /* choreography: plays on initial load (non-OG) and tab switch; resting state stays fully visible */
 @keyframes step{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -1858,6 +1879,7 @@ a real phone.</h1>
             <div class="ime" aria-hidden="true"></div>
             <span class="cam"></span><i class="cur" aria-hidden="true"><b class="cur-burst"></b><svg viewBox="0 0 20 20"><path class="ink" d="M0 0L5.6 18.4L8.8 8.8L18.4 5.6Z"/><path class="rim" d="M0 0L5.6 18.4L8.8 8.8L18.4 5.6Z"/><path class="body" d="M0 0L5.6 18.4L8.8 8.8L18.4 5.6Z"/></svg></i>
             <div class="ctl" aria-hidden="true"><div class="ctl-halo"><div class="ctl-run"><i></i></div></div><div class="ctl-run"><i></i></div><div class="ctl-edge"></div><span class="ctl-tag"><span><span class="t-apps" data-i18n="ctl_apps">Dots is controlling</span><span class="t-order" data-i18n="ctl_order">Grok Bot is controlling</span></span></span></div>
+            <div class="ai-thought" id="ai-thought" aria-hidden="true" data-side="top" data-tail="none"><div class="ai-thought-h"><span id="ai-thought-who">Dots</span><span class="ai-thought-dots"><i></i><i></i><i></i></span></div><p class="ai-thought-txt" id="ai-thought-txt" dir="auto"></p></div>
 
             <!-- Android launcher, booking and chat search -->
             <div class="app story-app">
@@ -2657,8 +2679,84 @@ return { eta }</pre><i class="bar"></i></div><div class="fl-run" lang="en"><div 
   var rotation=stage.querySelector(".rotation"), replay=stage.querySelector(".replay");
   var elapsed=0, cueIndex=-1, frame=0, lastTick=null, paused=false;
   var caption=stage.querySelector(".call-name"), cursor=stage.querySelector(".cur");
+  var screenIn=stage.querySelector(".screen-in"), ctlTag=stage.querySelector(".ctl-tag");
+  var thought=document.getElementById("ai-thought"), thoughtWho=document.getElementById("ai-thought-who"), thoughtTxt=document.getElementById("ai-thought-txt");
+  var AGENT_NAMES={apps:"Dots",order:"Grok Bot",browser:"ChatGPT"};
+  var OWNER_VIEWS={invite:1,watch:1,owner:1,signin:1,signed:1,done:1};
+  var DONE_CUES={cue_apps_8:1,cue_browser_7:1};
   var progress=stage.querySelector(".meter"), clock=stage.querySelector(".clock");
   var changing=Array.from(stage.querySelectorAll("[data-at]")), drafts=stage.querySelectorAll(".draft");
+  function positionThought(cue){
+    if(!thought||!screenIn)return;
+    var show=cue && !params.has("og") && !(scene==="browser" && OWNER_VIEWS[cue[1]]);
+    if(!show){thought.classList.remove("show");return;}
+    var text=t(cue[2]);
+    if(!text){thought.classList.remove("show");return;}
+    var who=AGENT_NAMES[scene]||"AI";
+    if(thoughtWho.textContent!==who)thoughtWho.textContent=who;
+    if(thoughtTxt.textContent!==text)thoughtTxt.textContent=text;
+    thought.classList.toggle("done",Boolean(DONE_CUES[cue[2]]));
+    var W=360, H=780.45, PAD_X=14, TOP_MIN=52, BOT_MAX=742, GAP=14;
+    var sRect=screenIn.getBoundingClientRect();
+    var scale=sRect.width>0?(sRect.width/W):1;
+    var bw=thought.offsetWidth||180, bh=thought.offsetHeight||58;
+    var hasTap=Boolean(cue[3]) && !motion.matches;
+    var ax=W/2, ay=240;
+    if(hasTap && cursor.classList.contains("tap") && sRect.width>0){
+      var cRect=cursor.getBoundingClientRect();
+      if(cRect.left>0 || cRect.top>0){
+        ax=(cRect.left-sRect.left)/scale;
+        ay=(cRect.top-sRect.top)/scale;
+      }
+      if(ax<0||ax>W||ay<0||ay>H){
+        var tapEl=cursor.parentElement;
+        if(tapEl && tapEl!==screenIn){
+          var tRect=tapEl.getBoundingClientRect();
+          ax=((tRect.left+tRect.width/2)-sRect.left)/scale;
+          ay=((tRect.top+tRect.height/2)-sRect.top)/scale;
+        }
+      }
+    }else if(cue[3] && sRect.width>0){
+      var tEl=cursor.parentElement;
+      if(tEl && tEl!==screenIn){
+        var elRect=tEl.getBoundingClientRect();
+        ax=((elRect.left+elRect.width/2)-sRect.left)/scale;
+        ay=((elRect.top+elRect.height/2)-sRect.top)/scale;
+        hasTap=true;
+      }
+    }
+    var tx=Math.max(PAD_X,Math.min(W-PAD_X-bw,ax-bw/2));
+    var side="top";
+    var ty=hasTap?(ay-bh-GAP):TOP_MIN+22;
+    if(hasTap && ty<TOP_MIN){
+      side="bottom";
+      ty=ay+30;
+    }
+    if(scene==="apps"||scene==="order"){
+      var ctlRect=ctlTag.getBoundingClientRect();
+      if(ctlRect.height>0 && sRect.width>0){
+        var ctlTop=(ctlRect.top-sRect.top)/scale;
+        var ctlBot=(ctlRect.bottom-sRect.top)/scale;
+        if(ty+bh>ctlTop-8 && ty<ctlBot+8){
+          if(ctlTop-bh-10>=TOP_MIN){
+            ty=ctlTop-bh-10;
+            side=ay>ty+bh/2?"top":"bottom";
+          }else{
+            ty=ctlBot+10;
+            side="bottom";
+          }
+        }
+      }
+    }
+    ty=Math.max(TOP_MIN,Math.min(BOT_MAX-bh,ty));
+    var tailX=Math.max(18,Math.min(bw-18,ax-tx));
+    thought.dataset.side=side;
+    thought.dataset.tail=hasTap?"show":"none";
+    thought.style.setProperty("--tx",tx.toFixed(1)+"px");
+    thought.style.setProperty("--ty",ty.toFixed(1)+"px");
+    thought.style.setProperty("--tail-x",tailX.toFixed(1)+"px");
+    thought.classList.add("show");
+  }
   function renderKeyboard(){
     var keyboard=stage.querySelector(".ime");
     var kb=I18n.getMeta().keyboard;
@@ -2719,6 +2817,7 @@ return { eta }</pre><i class="bar"></i></div><div class="fl-run" lang="en"><div 
       var price=stage.querySelector(".final-price");
       if(price.textContent!==total)price.textContent=total;
     }
+    positionThought(cue);
     progress.style.transform="scaleX("+elapsed/story.duration+")";
     var time="0:"+String(Math.floor(elapsed)).padStart(2,"0")+" / 0:"+story.duration;
     if(clock.textContent!==time)clock.textContent=time;
