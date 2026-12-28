@@ -17,6 +17,9 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextDirectionHeuristics;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
@@ -136,6 +139,27 @@ public final class AgentOverlay {
     private static final float LABEL_CLEAR_DP = 28f;
     /** Past this the label stops lifting and goes under the top inset. */
     private static final float LABEL_LIFT_MAX_DP = 140f;
+
+    // -------------------------------------------------------- thought bubble
+    private static final int THOUGHT_RIM = 0xFF5AB0FF;
+    private static final int THOUGHT_HEADER = 0xFF85C5FF;
+    private static final float THOUGHT_MAX_W_DP = 224f;
+    private static final float THOUGHT_MIN_W_DP = 116f;
+    private static final float THOUGHT_SCREEN_PAD_DP = 12f;
+    private static final float THOUGHT_PAD_X_DP = 12f;
+    private static final float THOUGHT_PAD_Y_DP = 8f;
+    private static final float THOUGHT_HEADER_GAP_DP = 3f;
+    private static final float THOUGHT_RADIUS_DP = 13f;
+    private static final float THOUGHT_TAIL_H_DP = 6f;
+    private static final float THOUGHT_TAIL_HALF_DP = 5.5f;
+    private static final float THOUGHT_ABOVE_GAP_DP = 16f;
+    private static final float THOUGHT_BELOW_GAP_DP = 32f;
+    private static final float THOUGHT_LABEL_GAP_DP = 8f;
+    private static final float THOUGHT_SMOOTH_TAU_SEC = 0.065f;
+    private static final float THOUGHT_DOT_R_DP = 2.0f;
+    private static final float THOUGHT_DOT_GAP_DP = 7.0f;
+    private static final float THOUGHT_DOTS_AREA_DP = 26.0f;
+    private static final long THOUGHT_DOT_PERIOD_MS = 1200L;
 
     // ---------------------------------------------------------------- cursor
     /** Distance below which the cursor snaps onto the target without waiting. */
@@ -324,13 +348,15 @@ public final class AgentOverlay {
     // ------------------------------------------------------------ lease state
 
     /**
-     * An agent started an action: show the overlay if needed and lift the glow.
-     * The action name is part of the caller's contract; nothing is drawn from it.
+     * An agent started an action: show the overlay if needed, lift the glow,
+     * and update the thought bubble from the fixed action kind. Never shows
+     * screen text, typed text, URLs, or notification content.
      */
     public void onActionStart(String callerName, String action) {
         String owner = sanitizeOwner(service, callerName);
+        int thoughtRes = thoughtResForAction(action);
         shownHint = true;
-        main.post(() -> show(owner, false));
+        main.post(() -> show(owner, false, thoughtRes));
     }
 
     // The resumed viewer owns the glow's lifetime and supplies the interactive label.
@@ -338,10 +364,10 @@ public final class AgentOverlay {
     void showBrowser(String owner) {
         // The phone keeps the indicator through the idle part of its lease and its fade.
         if (browser ? attached : visible || inFlight) return;
-        show(owner, true);
+        show(owner, true, R.string.overlay_thought_thinking);
     }
 
-    private void show(String owner, boolean watching) {
+    private void show(String owner, boolean watching, int thoughtRes) {
         main.removeCallbacks(expireTask);
         main.removeCallbacks(detachTask);
         long now = SystemClock.uptimeMillis();
@@ -369,6 +395,7 @@ public final class AgentOverlay {
         }
         if (fresh) view.resetForShow(now);
         view.setOwner(owner);
+        if (!watching) view.setThought(thoughtRes);
         view.setVisibility(suppressed ? View.INVISIBLE : View.VISIBLE);
         view.postInvalidateOnAnimation();
     }
@@ -423,7 +450,10 @@ public final class AgentOverlay {
             if (!visible) return;
             main.removeCallbacks(expireTask);
             main.postDelayed(expireTask, holdMs);
-            if (view != null) view.postInvalidateOnAnimation();
+            if (view != null) {
+                view.setThought(R.string.overlay_thought_thinking);
+                view.postInvalidateOnAnimation();
+            }
         });
     }
 
@@ -729,6 +759,47 @@ public final class AgentOverlay {
         return s.length() > 48 ? s.substring(0, 48) : s;
     }
 
+    private static int thoughtResForAction(String action) {
+        if (action == null) return R.string.overlay_thought_thinking;
+        switch (action) {
+            case "get_tree":
+            case "read_text":
+                return R.string.overlay_thought_reading;
+            case "read_list":
+                return R.string.overlay_thought_read_list;
+            case "screenshot":
+                return R.string.overlay_thought_screenshot;
+            case "wait":
+                return R.string.overlay_thought_waiting;
+            case "click":
+                return R.string.overlay_thought_tapping;
+            case "type":
+                return R.string.overlay_thought_typing;
+            case "clipboard":
+                return R.string.overlay_thought_clipboard;
+            case "scroll":
+                return R.string.overlay_thought_scrolling;
+            case "drag":
+                return R.string.overlay_thought_swiping;
+            case "pinch":
+                return R.string.overlay_thought_pinching;
+            case "key":
+                return R.string.overlay_thought_key;
+            case "global_action":
+                return R.string.overlay_thought_system;
+            case "open_app":
+                return R.string.overlay_thought_open_app;
+            case "open_url":
+                return R.string.overlay_thought_open_url;
+            case "notification_action":
+                return R.string.overlay_thought_notification;
+            case "update":
+                return R.string.overlay_thought_update;
+            default:
+                return R.string.overlay_thought_thinking;
+        }
+    }
+
     // ----------------------------------------------------------- math helpers
 
     private float dp(float v) {
@@ -918,6 +989,27 @@ public final class AgentOverlay {
         private boolean targetPending;
         private float tgtX1, tgtY1, tgtX2, tgtY2;
 
+        // --- thought bubble
+        private final Paint thoughtFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint thoughtRim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint thoughtDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint thoughtHeaderPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final TextPaint thoughtBodyPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        private final Path thoughtPath = new Path();
+        private final RectF thoughtArcRect = new RectF();
+        private final float thoughtHeaderH;
+        private final float thoughtHeaderAscent;
+        private StaticLayout thoughtLayout;
+        private String thoughtHeaderText = "";
+        private int thoughtResId = R.string.overlay_thought_thinking;
+        private boolean thoughtDirty = true;
+        private float thoughtMaxW;
+        private float thoughtW;
+        private float thoughtH;
+        private boolean bubblePosInit;
+        private float bShownX;
+        private float bShownY;
+
         // --- cursor
         private final Path cursorPath = new Path();
         private final Paint cursorFill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -972,6 +1064,21 @@ public final class AgentOverlay {
             Paint.FontMetrics fm = labelPaint.getFontMetrics();
             labelBaselineShift = -(fm.ascent + fm.descent) / 2f;
 
+            thoughtFill.setStyle(Paint.Style.FILL);
+            thoughtRim.setStyle(Paint.Style.STROKE);
+            thoughtRim.setStrokeJoin(Paint.Join.ROUND);
+            thoughtDotPaint.setStyle(Paint.Style.FILL);
+            float baseLabelPx = labelSizePx(getResources());
+            thoughtHeaderPaint.setTextSize(baseLabelPx * 0.84f);
+            thoughtHeaderPaint.setTypeface(LABEL_FONT);
+            thoughtHeaderPaint.setLetterSpacing(0.02f);
+            Paint.FontMetrics hfm = thoughtHeaderPaint.getFontMetrics();
+            thoughtHeaderAscent = hfm.ascent;
+            thoughtHeaderH = (float) Math.ceil(hfm.descent - hfm.ascent);
+            thoughtBodyPaint.setTextSize(baseLabelPx * 0.94f);
+            thoughtBodyPaint.setTypeface(LABEL_FONT);
+            thoughtBodyPaint.setLetterSpacing(0.01f);
+
             // An arrowhead symmetric about its diagonal, pointing up and left.
             // The outline is a round-joined stroke centred on this path, so the
             // path starts half a stroke in: the outline's tip is the origin.
@@ -1020,6 +1127,8 @@ public final class AgentOverlay {
             labelMoveAt = 0L;
             labelShownTop = Float.NaN;
             targetPending = false;
+            thoughtDirty = true;
+            bubblePosInit = false;
             clearCursor();
         }
 
@@ -1031,6 +1140,7 @@ public final class AgentOverlay {
             burstOn = false;
             trailOn = false;
             curDim = 1f;
+            bubblePosInit = false;
         }
 
         private void startBurst(long now, long release, float x, float y) {
@@ -1045,6 +1155,14 @@ public final class AgentOverlay {
             if (owner.equals(shownOwner)) return;
             shownOwner = owner;
             labelDirty = true;
+            thoughtDirty = true;
+        }
+
+        void setThought(int resId) {
+            int next = resId != 0 ? resId : R.string.overlay_thought_thinking;
+            if (next == thoughtResId) return;
+            thoughtResId = next;
+            thoughtDirty = true;
         }
 
         // --------------------------------------------------- cursor input
@@ -1214,6 +1332,7 @@ public final class AgentOverlay {
             if (!geometryDirty && w == geoW && h == geoH) return;
             geometryDirty = false;
             labelDirty = true;
+            thoughtDirty = true;
             edgeUniformsDirty = true;
             edgePathDirty = true;
             geoW = w;
@@ -1406,6 +1525,7 @@ public final class AgentOverlay {
             if (w <= 0 || h <= 0) return;
             updateGeometry(w, h);
             layoutLabel(w, h);
+            if (!browser) layoutThought(w);
             getLocationOnScreen(locOnScreen);
 
             long now = SystemClock.uptimeMillis();
@@ -1439,9 +1559,10 @@ public final class AgentOverlay {
 
             drawEdge(canvas, w, h, alpha, head);
             boolean labelMoving = !browser && drawLabel(canvas, now, alpha);
+            boolean bubbleMoving = !browser && drawThought(canvas, w, h, now, dt, alpha, acting);
             boolean cursorMoving = drawCursor(canvas, now, dt, alpha);
 
-            if (fadingOut || presence < 1f || labelMoving || cursorMoving || idleFrameDelayMs <= 0L) {
+            if (fadingOut || presence < 1f || labelMoving || bubbleMoving || cursorMoving || idleFrameDelayMs <= 0L) {
                 postInvalidateOnAnimation();
             } else {
                 postInvalidateDelayed(idleFrameDelayMs);
@@ -1604,6 +1725,268 @@ public final class AgentOverlay {
 
             labelPaint.setColor(withAlpha(LABEL_TEXT, 0.97f * a));
             canvas.drawText(labelText, l + dp(27f), cy + labelBaselineShift, labelPaint);
+            return moving;
+        }
+
+        // -------------------------------------------------- thought bubble
+
+        /**
+         * Measures and builds the thought bubble text layout. Runs only when
+         * the owner name, action kind, or available width changed.
+         */
+        private void layoutThought(int w) {
+            float availW = Math.max(dp(80f), w - dp(THOUGHT_SCREEN_PAD_DP) * 2f);
+            float maxBubbleW = Math.min(availW, dp(THOUGHT_MAX_W_DP));
+            if (!thoughtDirty && Math.abs(maxBubbleW - thoughtMaxW) <= 1f && thoughtLayout != null) {
+                return;
+            }
+            thoughtDirty = false;
+            thoughtMaxW = maxBubbleW;
+            float padX = dp(THOUGHT_PAD_X_DP);
+            float padY = dp(THOUGHT_PAD_Y_DP);
+            float headerGap = dp(THOUGHT_HEADER_GAP_DP);
+            float dotsArea = dp(THOUGHT_DOTS_AREA_DP);
+            float minBubbleW = Math.min(dp(THOUGHT_MIN_W_DP), maxBubbleW);
+            float maxTextW = Math.max(dp(40f), maxBubbleW - padX * 2f);
+            float maxHeaderTextW = Math.max(dp(24f), maxTextW - dotsArea);
+
+            String owner = shownOwner == null || shownOwner.isEmpty()
+                    ? service.getString(R.string.overlay_default_agent)
+                    : shownOwner;
+            thoughtHeaderText = TextUtils.ellipsize(
+                    owner, thoughtHeaderPaint, maxHeaderTextW, TextUtils.TruncateAt.END).toString();
+            String body = service.getString(thoughtResId);
+            int layoutW = Math.max(1, (int) Math.ceil(maxTextW));
+            thoughtLayout = StaticLayout.Builder.obtain(body, 0, body.length(), thoughtBodyPaint, layoutW)
+                    .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                    .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                    .setLineSpacing(0f, 1.12f)
+                    .setIncludePad(false)
+                    .setMaxLines(2)
+                    .setEllipsize(TextUtils.TruncateAt.END)
+                    .build();
+
+            float bodyW = 0f;
+            int lines = thoughtLayout.getLineCount();
+            for (int i = 0; i < lines; i++) {
+                bodyW = Math.max(bodyW, thoughtLayout.getLineWidth(i));
+            }
+            float headerRowW = thoughtHeaderPaint.measureText(thoughtHeaderText) + dotsArea;
+            float contentW = Math.max(headerRowW, bodyW);
+            thoughtW = Math.min(maxBubbleW, Math.max(minBubbleW, padX * 2f + contentW));
+            int finalLayoutW = Math.max(1, (int) Math.ceil(thoughtW - padX * 2f));
+            if (finalLayoutW < layoutW - 1
+                    && thoughtLayout.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT) {
+                thoughtLayout = StaticLayout.Builder.obtain(body, 0, body.length(), thoughtBodyPaint, finalLayoutW)
+                        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                        .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
+                        .setLineSpacing(0f, 1.12f)
+                        .setIncludePad(false)
+                        .setMaxLines(2)
+                        .setEllipsize(TextUtils.TruncateAt.END)
+                        .build();
+            }
+            thoughtH = padY * 2f + thoughtHeaderH + headerGap + thoughtLayout.getHeight();
+        }
+
+        /** Builds a seamless rounded-rect silhouette with an optional directional tail. */
+        private void buildThoughtPath(float l, float t, float rEdge, float b,
+                boolean hasTail, boolean onTop, float tailX) {
+            float width = rEdge - l;
+            float height = b - t;
+            float r = Math.min(dp(THOUGHT_RADIUS_DP), Math.min(width, height) * 0.4f);
+            float th = dp(THOUGHT_TAIL_H_DP);
+            float maxTw = Math.max(0f, width / 2f - r - dp(1f));
+            float tw = Math.min(dp(THOUGHT_TAIL_HALF_DP), maxTw);
+            boolean drawTail = hasTail && tw >= dp(2f);
+            float tx = drawTail ? Math.max(l + r + tw + dp(1f), Math.min(rEdge - r - tw - dp(1f), tailX)) : 0f;
+
+            thoughtPath.rewind();
+            thoughtPath.moveTo(l + r, t);
+            if (drawTail && !onTop) {
+                thoughtPath.lineTo(tx - tw, t);
+                thoughtPath.lineTo(tx, t - th);
+                thoughtPath.lineTo(tx + tw, t);
+            }
+            thoughtPath.lineTo(rEdge - r, t);
+            thoughtArcRect.set(rEdge - 2f * r, t, rEdge, t + 2f * r);
+            thoughtPath.arcTo(thoughtArcRect, -90f, 90f, false);
+            thoughtPath.lineTo(rEdge, b - r);
+            thoughtArcRect.set(rEdge - 2f * r, b - 2f * r, rEdge, b);
+            thoughtPath.arcTo(thoughtArcRect, 0f, 90f, false);
+            if (drawTail && onTop) {
+                thoughtPath.lineTo(tx + tw, b);
+                thoughtPath.lineTo(tx, b + th);
+                thoughtPath.lineTo(tx - tw, b);
+            }
+            thoughtPath.lineTo(l + r, b);
+            thoughtArcRect.set(l, b - 2f * r, l + 2f * r, b);
+            thoughtPath.arcTo(thoughtArcRect, 90f, 90f, false);
+            thoughtPath.lineTo(l, t + r);
+            thoughtArcRect.set(l, t, l + 2f * r, t + 2f * r);
+            thoughtPath.arcTo(thoughtArcRect, 180f, 90f, false);
+            thoughtPath.close();
+        }
+
+        /**
+         * Draws the screen-clamped AI thinking bubble. Returns whether the bubble
+         * is still sliding to its target position (dot pulsing runs at idle cadence).
+         */
+        private boolean drawThought(Canvas canvas, int w, int h, long now, float dt,
+                float masterAlpha, boolean acting) {
+            if (thoughtLayout == null || thoughtW <= 0f || thoughtH <= 0f) return false;
+            float in = easeOutCubic((now - enterAt) / (float) LABEL_ENTER_MS);
+            float a = masterAlpha * in;
+            if (a <= 0.004f) return in < 1f;
+
+            float padScreen = dp(THOUGHT_SCREEN_PAD_DP);
+            float safeTop = insetTop + dp(10f);
+            float safeBottom = Math.max(safeTop + thoughtH, h - Math.max(insetBottom, dp(8f)) - dp(10f));
+            float maxLeft = Math.max(padScreen, w - padScreen - thoughtW);
+            float maxTop = Math.max(safeTop, safeBottom - thoughtH);
+
+            float labelTop = Float.isNaN(labelShownTop) ? labelRestTop(labelMode, labelLift) : labelShownTop;
+            float labelBottom = labelTop + labelBottomRect.height();
+            float labelLeft = labelBottomRect.left;
+            float labelRight = labelBottomRect.right;
+            boolean hasLabel = !labelText.isEmpty();
+
+            float ax = 0f;
+            float ay = 0f;
+            float tx;
+            float ty;
+            boolean hasTail = false;
+            boolean onTop = true;
+            float tailH = dp(THOUGHT_TAIL_H_DP);
+            float labelGap = dp(THOUGHT_LABEL_GAP_DP);
+
+            if (curOn) {
+                samplePosition(now);
+                ax = posX - locOnScreen[0];
+                ay = posY - locOnScreen[1];
+                hasTail = true;
+                tx = ax - thoughtW / 2f;
+                float aboveY = ay - thoughtH - dp(THOUGHT_ABOVE_GAP_DP);
+                float belowY = ay + dp(THOUGHT_BELOW_GAP_DP);
+                if (aboveY >= safeTop) {
+                    onTop = true;
+                    ty = aboveY;
+                } else if (belowY + thoughtH <= safeBottom) {
+                    onTop = false;
+                    ty = belowY;
+                } else if (ay - safeTop >= safeBottom - ay) {
+                    onTop = true;
+                    ty = aboveY;
+                } else {
+                    onTop = false;
+                    ty = belowY;
+                }
+            } else {
+                tx = (w - thoughtW) / 2f;
+                if (hasLabel && labelMode == LABEL_TOP) {
+                    ty = labelBottom + labelGap;
+                } else if (hasLabel) {
+                    ty = labelTop - thoughtH - labelGap;
+                } else {
+                    ty = safeBottom - thoughtH;
+                }
+            }
+
+            tx = Math.max(padScreen, Math.min(maxLeft, tx));
+            ty = Math.max(safeTop, Math.min(maxTop, ty));
+
+            if (hasLabel) {
+                float occTop = ty - (hasTail && !onTop ? tailH : 0f);
+                float occBottom = ty + thoughtH + (hasTail && onTop ? tailH : 0f);
+                boolean horizHit = tx + thoughtW + dp(4f) > labelLeft && tx - dp(4f) < labelRight;
+                boolean vertHit = occBottom + labelGap > labelTop && occTop - labelGap < labelBottom;
+                if (horizHit && vertHit) {
+                    float aboveLabelY = labelTop - labelGap - thoughtH - (hasTail && onTop ? tailH : 0f);
+                    float belowLabelY = labelBottom + labelGap + (hasTail && !onTop ? tailH : 0f);
+                    if (labelMode == LABEL_TOP && belowLabelY + thoughtH <= safeBottom) {
+                        ty = belowLabelY;
+                    } else if (aboveLabelY >= safeTop) {
+                        ty = aboveLabelY;
+                    } else if (belowLabelY + thoughtH <= safeBottom) {
+                        ty = belowLabelY;
+                    }
+                    ty = Math.max(safeTop, Math.min(maxTop, ty));
+                }
+            }
+
+            boolean moving = in < 1f;
+            if (!bubblePosInit) {
+                bubblePosInit = true;
+                bShownX = tx;
+                bShownY = ty;
+            } else {
+                float k = 1f - (float) Math.exp(-dt / THOUGHT_SMOOTH_TAU_SEC);
+                bShownX += (tx - bShownX) * k;
+                bShownY += (ty - bShownY) * k;
+                if (Math.abs(tx - bShownX) <= 0.5f) bShownX = tx;
+                if (Math.abs(ty - bShownY) <= 0.5f) bShownY = ty;
+                moving |= Math.abs(tx - bShownX) > 0.5f || Math.abs(ty - bShownY) > 0.5f;
+            }
+
+            // Re-clamp the smoothed coordinates so the bubble never leaves safe bounds mid-glide.
+            bShownX = Math.max(padScreen, Math.min(maxLeft, bShownX));
+            bShownY = Math.max(safeTop, Math.min(maxTop, bShownY));
+
+            float slide = (1f - in) * dp(6f) * (onTop ? 1f : -1f);
+            float l = bShownX;
+            float t = Math.max(safeTop, Math.min(maxTop, bShownY + slide));
+            float rEdge = l + thoughtW;
+            float b = t + thoughtH;
+
+            // Hide the tail if clamping forced the bubble across the cursor point.
+            boolean showTail = hasTail && (onTop ? (b + dp(2f) < ay) : (t - dp(2f) > ay));
+            buildThoughtPath(l, t, rEdge, b, showTail, onTop, ax);
+
+            // Soft footing shadow so the bubble separates cleanly from both dark and light apps.
+            int shadowSave = canvas.save();
+            canvas.translate(0f, dp(2.5f));
+            thoughtFill.setColor(withAlpha(0xFF000000, 0.24f * a));
+            canvas.drawPath(thoughtPath, thoughtFill);
+            canvas.restoreToCount(shadowSave);
+
+            // Deep glass fill matching the status pill.
+            thoughtFill.setColor(withAlpha(LABEL_FILL, 0.93f * a));
+            canvas.drawPath(thoughtPath, thoughtFill);
+
+            // Outer ambient blue rim + crisp 1dp border, brightening while acting.
+            float glowStrength = Math.max(energy, acting ? 0.85f : 0f);
+            thoughtRim.setStrokeWidth(dp(3f));
+            thoughtRim.setColor(withAlpha(THOUGHT_RIM, (0.09f + 0.12f * glowStrength) * a));
+            canvas.drawPath(thoughtPath, thoughtRim);
+            thoughtRim.setStrokeWidth(Math.max(1f, dp(1f)));
+            thoughtRim.setColor(withAlpha(THOUGHT_RIM, (0.40f + 0.32f * glowStrength) * a));
+            canvas.drawPath(thoughtPath, thoughtRim);
+
+            float padX = dp(THOUGHT_PAD_X_DP);
+            float padY = dp(THOUGHT_PAD_Y_DP);
+            thoughtHeaderPaint.setColor(withAlpha(THOUGHT_HEADER, 0.96f * a));
+            canvas.drawText(thoughtHeaderText, l + padX, t + padY - thoughtHeaderAscent, thoughtHeaderPaint);
+
+            // Three gentle wave-pulsing thinking dots on the right side of the header.
+            float dotRBase = dp(THOUGHT_DOT_R_DP);
+            float dotGap = dp(THOUGHT_DOT_GAP_DP);
+            float dotCy = t + padY + thoughtHeaderH / 2f;
+            float phase = (now % THOUGHT_DOT_PERIOD_MS) / (float) THOUGHT_DOT_PERIOD_MS;
+            float rightDotX = rEdge - padX - dotRBase - dp(0.5f);
+            for (int i = 0; i < 3; i++) {
+                float wave = 0.5f + 0.5f * (float) Math.sin((phase - (2 - i) * 0.16f) * 2.0 * Math.PI);
+                float dotAlpha = lerp(acting ? 0.36f : 0.26f, acting ? 1.0f : 0.68f, wave) * a;
+                float dotR = dotRBase * lerp(0.86f, acting ? 1.24f : 1.04f, wave);
+                thoughtDotPaint.setColor(withAlpha(LABEL_DOT, dotAlpha));
+                canvas.drawCircle(rightDotX - (2 - i) * dotGap, dotCy, dotR, thoughtDotPaint);
+            }
+
+            int textSave = canvas.save();
+            canvas.translate(l + padX, t + padY + thoughtHeaderH + dp(THOUGHT_HEADER_GAP_DP));
+            thoughtBodyPaint.setColor(withAlpha(LABEL_TEXT, 0.97f * a));
+            thoughtLayout.draw(canvas);
+            canvas.restoreToCount(textSave);
+
             return moving;
         }
 

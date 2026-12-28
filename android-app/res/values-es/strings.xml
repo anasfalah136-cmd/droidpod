@@ -189,6 +189,23 @@
     <string name="overlay_desc">Muestra un borde luminoso en la pantalla, una etiqueta de estado y un cursor que se desliza hasta cada toque y deslizamiento mientras un agente tiene el control. La entrada espera al cursor hasta 0,3 s.</string>
     <string name="overlay_controlling">%1$s tiene el control</string>
     <string name="overlay_default_agent">Agente</string>
+    <string name="overlay_thought_thinking">Pensando…</string>
+    <string name="overlay_thought_reading">Leyendo la pantalla…</string>
+    <string name="overlay_thought_read_list">Leyendo la lista…</string>
+    <string name="overlay_thought_screenshot">Capturando pantalla…</string>
+    <string name="overlay_thought_waiting">Esperando la pantalla…</string>
+    <string name="overlay_thought_tapping">Tocando aquí…</string>
+    <string name="overlay_thought_typing">Escribiendo texto…</string>
+    <string name="overlay_thought_clipboard">Revisando portapapeles…</string>
+    <string name="overlay_thought_scrolling">Desplazando…</string>
+    <string name="overlay_thought_swiping">Deslizando…</string>
+    <string name="overlay_thought_pinching">Haciendo zoom…</string>
+    <string name="overlay_thought_key">Pulsando tecla…</string>
+    <string name="overlay_thought_system">Acción del sistema…</string>
+    <string name="overlay_thought_open_app">Abriendo app…</string>
+    <string name="overlay_thought_open_url">Abriendo enlace…</string>
+    <string name="overlay_thought_notification">Usando notificación…</string>
+    <string name="overlay_thought_update">Buscando actualización…</string>
 
     <!-- Settings: Network -->
     <string name="settings_network_title">Red</string>

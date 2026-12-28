@@ -191,6 +191,23 @@
     <string name="overlay_desc">Shows a glowing screen border, a status label, and a cursor that glides to each tap and swipe while an agent is in control. Inputs wait up to 0.3 s for the cursor.</string>
     <string name="overlay_controlling">%1$s is controlling</string>
     <string name="overlay_default_agent">Agent</string>
+    <string name="overlay_thought_thinking">Thinking…</string>
+    <string name="overlay_thought_reading">Reading the screen…</string>
+    <string name="overlay_thought_read_list">Reading list items…</string>
+    <string name="overlay_thought_screenshot">Capturing the screen…</string>
+    <string name="overlay_thought_waiting">Waiting for screen…</string>
+    <string name="overlay_thought_tapping">Tapping here…</string>
+    <string name="overlay_thought_typing">Typing text…</string>
+    <string name="overlay_thought_clipboard">Checking clipboard…</string>
+    <string name="overlay_thought_scrolling">Scrolling…</string>
+    <string name="overlay_thought_swiping">Swiping…</string>
+    <string name="overlay_thought_pinching">Zooming…</string>
+    <string name="overlay_thought_key">Pressing key…</string>
+    <string name="overlay_thought_system">Running system action…</string>
+    <string name="overlay_thought_open_app">Opening app…</string>
+    <string name="overlay_thought_open_url">Opening link…</string>
+    <string name="overlay_thought_notification">Using notification…</string>
+    <string name="overlay_thought_update">Checking for update…</string>
 
     <string name="hardware_pause_title">Volume Down pause</string>
     <string name="hardware_pause_desc">Press Volume Down twice within 0.4 seconds to pause remote access. Volume still changes. Other keys are ignored. The shortcut may not work with the screen off.</string>

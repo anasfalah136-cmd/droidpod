@@ -186,6 +186,23 @@
     <string name="overlay_desc">智能体操控期间显示发光的屏幕边框、状态标签，以及滑向每次点按和滑动位置的光标。输入会等待光标最多 0.3 秒。</string>
     <string name="overlay_controlling">%1$s 正在操控</string>
     <string name="overlay_default_agent">智能体</string>
+    <string name="overlay_thought_thinking">思考中…</string>
+    <string name="overlay_thought_reading">正在读取屏幕…</string>
+    <string name="overlay_thought_read_list">正在读取列表…</string>
+    <string name="overlay_thought_screenshot">正在截取屏幕…</string>
+    <string name="overlay_thought_waiting">正在等待屏幕…</string>
+    <string name="overlay_thought_tapping">正在点按此处…</string>
+    <string name="overlay_thought_typing">正在输入文字…</string>
+    <string name="overlay_thought_clipboard">正在查看剪贴板…</string>
+    <string name="overlay_thought_scrolling">正在滚动…</string>
+    <string name="overlay_thought_swiping">正在滑动…</string>
+    <string name="overlay_thought_pinching">正在缩放…</string>
+    <string name="overlay_thought_key">正在按键…</string>
+    <string name="overlay_thought_system">正在执行系统操作…</string>
+    <string name="overlay_thought_open_app">正在打开应用…</string>
+    <string name="overlay_thought_open_url">正在打开链接…</string>
+    <string name="overlay_thought_notification">正在操作通知…</string>
+    <string name="overlay_thought_update">正在检查更新…</string>
 
     <!-- Settings: Network -->
     <string name="settings_network_title">网络</string>
