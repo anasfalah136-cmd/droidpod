@@ -280,7 +280,7 @@ func checkProperty(path, key string, v any, p map[string]any) string {
 				return err.Error()
 			}
 		}
-		if key == "crop" && !screenshotIDCondition.matches(obj) {
+		if (key == "crop" || key == "confirm_bounds") && !screenshotIDCondition.matches(obj) {
 			return path + `.screenshot_id requires coord_space "screenshot".`
 		}
 	case "":

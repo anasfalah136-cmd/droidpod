@@ -509,21 +509,28 @@
     <string name="termux_setup_btn">Copiar ajuste</string>
     <string name="termux_setup_label">Comando de configuración de Termux</string>
     <!-- Critical action confirmation -->
-    <string name="critical_confirm_title_payment">Acción de pago</string>
-    <string name="critical_confirm_title_transfer">Acción de transferencia</string>
-    <string name="critical_confirm_title_destructive">Acción crítica</string>
+    <string name="critical_confirm_title">Confirmar acción</string>
     <string name="critical_confirm_approve">Aprobar</string>
     <string name="critical_confirm_auto_approve_in">Se aprueba en %1$d s si no cancelas</string>
     <string name="critical_confirm_auto_cancel_in">Se cancela en %1$d s si no apruebas</string>
     <string name="settings_critical_confirm_title">Guardia de acciones críticas</string>
     <string name="critical_confirm_enabled_title">Confirmar acciones críticas</string>
-    <string name="critical_confirm_enabled_desc">Resalta pagos, transferencias y borrados en pantalla con un sonido suave y un aviso flotante de Aprobar / Cancelar.</string>
+    <string name="critical_confirm_enabled_desc">Cuando un agente pide confirmar un toque, resalta el botón o el área elegida con un sonido suave y un aviso flotante de Aprobar / Cancelar.</string>
     <string name="critical_confirm_default_label">Al terminar la cuenta</string>
     <string name="critical_confirm_default_approve">Auto-aprobar</string>
     <string name="critical_confirm_default_cancel">Auto-cancelar</string>
     <string name="critical_confirm_wait_title">Tiempo de espera</string>
     <string name="critical_confirm_wait_desc">Segundos antes de aplicar la opción por defecto (3–30 s).</string>
     <string name="critical_confirm_wait_value">%1$ds</string>
+    <string name="critical_confirm_preview_title">Probar aviso</string>
+    <string name="critical_confirm_preview_desc">Muestra un ejemplo real alrededor de este botón con tu tiempo y opción por defecto.</string>
+    <string name="critical_confirm_preview_btn">Probar</string>
+    <string name="critical_confirm_preview_running">La prueba está abierta en pantalla…</string>
+    <string name="critical_confirm_preview_needs_a11y">Activa Accesibilidad primero para probar el aviso flotante.</string>
+    <string name="critical_confirm_preview_approved">Última prueba: Aprobado.</string>
+    <string name="critical_confirm_preview_auto_approved">Última prueba: Auto-aprobado al terminar el tiempo.</string>
+    <string name="critical_confirm_preview_cancelled">Última prueba: Cancelado.</string>
+    <string name="critical_confirm_preview_auto_cancelled">Última prueba: Auto-cancelado al terminar el tiempo.</string>
     <!-- Share Inbox -->
     <string name="share_inbox_label">Bandeja de DroidPod</string>
     <string name="share_inbox_title">Añadir a la bandeja de DroidPod</string>

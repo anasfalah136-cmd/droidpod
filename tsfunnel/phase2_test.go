@@ -42,7 +42,7 @@ func TestV1CatalogAndPreflight(t *testing.T) {
 	for _, tool := range mcpTools {
 		got = append(got, tool["name"].(string))
 	}
-	if !slices.Equal(got, strings.Fields("run help screenshot status scripts request_control release files update termux")) {
+	if !slices.Equal(got, strings.Fields("run help screenshot status scripts request_control release files update termux tasks")) {
 		t.Fatal(got)
 	}
 	for _, name := range strings.Fields(`phone_request_control phone_status phone_get_tree phone_screenshot

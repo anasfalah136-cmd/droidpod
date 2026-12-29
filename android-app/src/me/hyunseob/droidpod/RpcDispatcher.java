@@ -6,6 +6,8 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
@@ -14,10 +16,13 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
@@ -36,7 +41,8 @@ final class RpcDispatcher {
     /** Where the RPC handler puts the calling client's id among an action's parameters. */
     static final String PARAM_CALLER_ID = "_caller_id";
     private static final Set<String> MUTATING = new HashSet<>(Arrays.asList(
-            "click", "type", "clipboard", "files", "scroll", "drag", "pinch", "key", "global_action", "open_app",
+            "click", "type", "clipboard", "files", "tasks", "dismiss_notification", "device_control",
+            "scroll", "drag", "pinch", "key", "global_action", "open_app",
             "open_url", "notification_action", "reply_notification", "read_list", "update", "termux"));
     private static final Set<String> OVERLAY_ACTIONS = new HashSet<>(Arrays.asList(
             "get_tree", "read_text", "screenshot", "wait", "click", "type", "clipboard", "scroll", "drag", "pinch", "key", "global_action",
@@ -52,7 +58,8 @@ final class RpcDispatcher {
             "intent", "android-app", "file", "content", "javascript", "data", "about", "blob"));
     private static final Set<String> CLIPBOARD_KEYS = new HashSet<>(Arrays.asList("action", "text"));
     private static final Set<String> NO_KEYS = java.util.Collections.emptySet();
-    private static final Set<String> LIST_APPS_KEYS = new HashSet<>(Arrays.asList("query"));
+    private static final Set<String> LIST_APPS_KEYS = new HashSet<>(Arrays.asList(
+            "query", "all", "include_system", "include_non_launcher", "include_details"));
     private static final Set<String> OPEN_APP_KEYS = new HashSet<>(Arrays.asList(
             "app", "timeout_ms", "return_tree", "settle"));
     private static final Set<String> OPEN_URL_KEYS = new HashSet<>(Arrays.asList(
@@ -94,6 +101,12 @@ final class RpcDispatcher {
 
     private static boolean isReadOnlyFilesCall(String action, JSONObject p) {
         if (!"files".equals(action) || p == null) return false;
+        String op = p.optString("action", "");
+        return "list".equals(op) || "get".equals(op);
+    }
+
+    private static boolean isReadOnlyTasksCall(String action, JSONObject p) {
+        if (!"tasks".equals(action) || p == null) return false;
         String op = p.optString("action", "");
         return "list".equals(op) || "get".equals(op);
     }
@@ -159,9 +172,9 @@ final class RpcDispatcher {
 
     private JSONObject dispatchAgent(String action, JSONObject p, long deadline, String callerName, long leaseTtlMs) {
         boolean mutating = MUTATING.contains(action);
-        // File listing and reads never touch the screen, so they should not
+        // File and task reads never touch the screen, so they should not
         // block screen input or evict entries from the five-entry input journal.
-        boolean serializeInput = mutating && !isReadOnlyFilesCall(action, p);
+        boolean serializeInput = mutating && !isReadOnlyFilesCall(action, p) && !isReadOnlyTasksCall(action, p);
         boolean showOverlay = usesScreen(action, p);
         PhoneAccessibilityService ax = showOverlay ? PhoneAccessibilityService.instance : null;
         // A read can carry the previous control's full TTL. Never renew from the read path.
@@ -183,7 +196,7 @@ final class RpcDispatcher {
             boolean overlayStarted = startOverlay(ax, callerName, action);
             JSONObject result;
             try {
-                result = dispatchInner(action, p, deadline);
+                result = dispatchInner(action, p, deadline, callerName);
             } catch (BridgeException e) {
                 result = failure(e, p, mutating, deadline);
             } catch (Throwable t) {
@@ -212,7 +225,7 @@ final class RpcDispatcher {
             overlayStarted = startOverlay(ax, callerName, action);
             if (hold != null && overlayStarted) provisional = hold.begin(ticket, leaseTtlMs);
             try {
-                result = dispatchInner(action, p, deadline);
+                result = dispatchInner(action, p, deadline, callerName);
             } catch (BridgeException e) {
                 // A failed paste may already have put the clip on screen.
                 result = isPaste(action, p) ? e.toJson(true) : failure(e, p, true, deadline);
@@ -515,7 +528,7 @@ final class RpcDispatcher {
         }
     }
 
-    private JSONObject dispatchInner(String action, JSONObject p, long deadline) throws Exception {
+    private JSONObject dispatchInner(String action, JSONObject p, long deadline, String callerName) throws Exception {
         // Only tsfunnel's consent handler asks for this; it is not an MCP tool.
         if ("pairing_code".equals(action)) {
             return new JSONObject().put("code", Prefs.getPairingCode(ctx));
@@ -614,7 +627,7 @@ final class RpcDispatcher {
 
         if ("list_apps".equals(action)) {
             PhoneAccessibilityService.validateOptions(p, LIST_APPS_KEYS, false, "phone.apps", null);
-            return listApps(p.optString("query", ""));
+            return listApps(p);
         }
 
         if ("open_app".equals(action)) {
@@ -653,7 +666,7 @@ final class RpcDispatcher {
         }
 
         if ("get_notifications".equals(action) || "reply_notification".equals(action)
-                || "notification_action".equals(action)) {
+                || "notification_action".equals(action) || "dismiss_notification".equals(action)) {
             boolean input = !"get_notifications".equals(action);
             NotificationBridgeService ns = NotificationBridgeService.instance;
             if (ns == null) {
@@ -672,15 +685,28 @@ final class RpcDispatcher {
             String client = p.optString(PARAM_CALLER_ID, "");
             if ("reply_notification".equals(action)) return ns.reply(p, client);
             if ("notification_action".equals(action)) return ns.actions.send(ns, ax, p, client, deadline);
+            if ("dismiss_notification".equals(action)) return ns.dismissNotification(p, client);
             PhoneAccessibilityService.validateOptions(p, NOTIFICATIONS_KEYS, false, "phone.notifications", null);
             return ns.getNotifications(
                     p.optString("package_filter", ""),
-                    PhoneAccessibilityService.boundedInt(p, "limit", 30, 1, 100, false),
+                    PhoneAccessibilityService.boundedInt(p, "limit", 30, 1, 500, false),
                     p.optBoolean("only_replyable", false), client);
         }
 
         if ("files".equals(action)) {
             return PhoneFiles.dispatch(ctx, ax, p);
+        }
+
+        if ("tasks".equals(action)) {
+            return TaskStore.rpcDispatch(ctx, p, callerName);
+        }
+
+        if ("device_info".equals(action)) {
+            return DeviceControl.deviceInfo(ctx, p);
+        }
+
+        if ("device_control".equals(action)) {
+            return DeviceControl.deviceControl(ctx, p);
         }
 
         if ("termux".equals(action)) {
@@ -765,7 +791,52 @@ final class RpcDispatcher {
                 && BrowserLauncherActivity.class.getName().equals(ri.activityInfo.name);
     }
 
-    private JSONObject listApps(String query) throws Exception {
+    private JSONObject listApps(JSONObject p) throws Exception {
+        String query = p.optString("query", "");
+        boolean all = p.optBoolean("all", false);
+        boolean includeSystem = p.optBoolean("include_system", all);
+        boolean includeNonLauncher = p.optBoolean("include_non_launcher", all);
+        boolean includeDetails = p.optBoolean("include_details", all);
+        if (!all && !includeSystem && !includeNonLauncher && !includeDetails) {
+            return listLauncherApps(query);
+        }
+        PackageManager pm = ctx.getPackageManager();
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+
+        Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
+        mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+        Set<String> launcherPkgs = new HashSet<>();
+        for (ResolveInfo ri : pm.queryIntentActivities(mainIntent, 0)) {
+            if (!browserShortcut(ri) && ri.activityInfo != null) {
+                launcherPkgs.add(ri.activityInfo.packageName);
+            }
+        }
+
+        List<PackageInfo> packages = pm.getInstalledPackages(0);
+        List<JSONObject> entries = new ArrayList<>();
+        for (PackageInfo pi : packages) {
+            if (pi == null || pi.packageName == null) continue;
+            ApplicationInfo ai = pi.applicationInfo;
+            boolean isSystem = ai != null && (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+            boolean launchable = launcherPkgs.contains(pi.packageName) || pm.getLaunchIntentForPackage(pi.packageName) != null;
+            if (!includeSystem && isSystem) continue;
+            if (!includeNonLauncher && !launchable) continue;
+            JSONObject item = DeviceControl.appEntry(pm, pi, launchable, includeDetails);
+            String label = item.optString("name", "");
+            String pkg = item.optString("package", "");
+            if (!q.isEmpty() && !label.toLowerCase(Locale.ROOT).contains(q) && !pkg.toLowerCase(Locale.ROOT).contains(q)) {
+                continue;
+            }
+            entries.add(item);
+        }
+        entries.sort(Comparator.comparing((JSONObject o) -> o.optString("name", "").toLowerCase(Locale.ROOT))
+                .thenComparing(o -> o.optString("package", "")));
+        JSONArray arr = new JSONArray();
+        for (JSONObject item : entries) arr.put(item);
+        return new JSONObject().put("count", arr.length()).put("apps", arr);
+    }
+
+    private JSONObject listLauncherApps(String query) throws Exception {
         PackageManager pm = ctx.getPackageManager();
         Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
         mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);

@@ -1125,6 +1125,214 @@
           "type": "object"
         },
         "name": "termux"
+      },
+      {
+        "description": "Manage checklist tasks and scheduled notification reminders (list, get, create, update, check, delete).",
+        "inputSchema": {
+          "additionalProperties": false,
+          "if": {
+            "type": "object"
+          },
+          "properties": {
+            "action": {
+              "enum": [
+                "list",
+                "get",
+                "create",
+                "update",
+                "check",
+                "delete"
+              ],
+              "type": "string"
+            },
+            "checked": {
+              "type": "boolean"
+            },
+            "day": {
+              "maximum": 31,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "day_of_week": {
+              "description": "1=Mon..7=Sun.",
+              "maximum": 7,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "hour": {
+              "maximum": 23,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "minLength": 1,
+              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
+              "type": "string"
+            },
+            "interval_unit": {
+              "enum": [
+                "seconds",
+                "minutes",
+                "hours",
+                "days",
+                "weeks",
+                "months",
+                "years"
+              ],
+              "type": "string"
+            },
+            "interval_value": {
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "kind": {
+              "enum": [
+                "timed",
+                "checklist"
+              ],
+              "type": "string"
+            },
+            "message": {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            "minute": {
+              "maximum": 59,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "month": {
+              "maximum": 12,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "query": {
+              "type": "string"
+            },
+            "schedule_mode": {
+              "enum": [
+                "none",
+                "once",
+                "interval",
+                "calendar",
+                "season"
+              ],
+              "type": "string"
+            },
+            "season": {
+              "enum": [
+                "spring",
+                "summer",
+                "autumn",
+                "winter"
+              ],
+              "type": "string"
+            },
+            "second": {
+              "maximum": 59,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "title": {
+              "maxLength": 160,
+              "minLength": 1,
+              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
+              "type": "string"
+            },
+            "trigger_at": {
+              "description": "ISO-8601 or epoch ms.",
+              "minLength": 1,
+              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
+              "type": "string"
+            },
+            "year": {
+              "maximum": 2200,
+              "minimum": 1970,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "action"
+          ],
+          "then": {
+            "allOf": [
+              {
+                "if": {
+                  "anyOf": [
+                    {
+                      "properties": {
+                        "action": {
+                          "const": "get"
+                        }
+                      },
+                      "required": [
+                        "action"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "action": {
+                          "const": "update"
+                        }
+                      },
+                      "required": [
+                        "action"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "action": {
+                          "const": "check"
+                        }
+                      },
+                      "required": [
+                        "action"
+                      ]
+                    },
+                    {
+                      "properties": {
+                        "action": {
+                          "const": "delete"
+                        }
+                      },
+                      "required": [
+                        "action"
+                      ]
+                    }
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "id"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "action": {
+                      "const": "create"
+                    }
+                  },
+                  "required": [
+                    "action"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "title"
+                  ]
+                }
+              }
+            ]
+          },
+          "type": "object"
+        },
+        "name": "tasks"
       }
     ]
   }

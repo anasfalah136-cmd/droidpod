@@ -160,6 +160,9 @@ func argumentRules(action string, props map[string]any) []argumentRule {
 	case "clipboard":
 		operation("read", nil)
 		operation("write", []string{"text"})
+	case "tasks":
+		add(when(alternatives("anyOf", fieldIs("action", "get"), fieldIs("action", "update"), fieldIs("action", "check"), fieldIs("action", "delete")), requires("id")), "id is required for get, update, check and delete.")
+		add(when(fieldIs("action", "create"), requires("title")), "create requires title.")
 	}
 	if action == "screenshot" {
 		add(when(fieldIs("grid", false), without("grid_step")), "grid_step conflicts with grid:false.")
@@ -177,6 +180,7 @@ func argumentRules(action string, props map[string]any) []argumentRule {
 		add(when(fieldIs("raw", true), ifPresent("long_click", false)), "Cannot combine raw:true with long_click:true.")
 		add(when(fieldIs("raw", true), ifPresent("double_click", false)), "Cannot combine raw:true with double_click:true.")
 		add(when(fieldIs("long_click", true), ifPresent("double_click", false)), "Cannot combine long_click and double_click.")
+		add(when(requires("confirm_bounds"), fieldIs("confirm", true)), "confirm_bounds requires confirm:true.")
 	case "type":
 		add(when(requires("target"), without("node_id")), "Provide either node_id or target, not both.")
 		add(alternatives("anyOf", requires("text"), fieldIs("submit", true)), "text is required unless submit is true.")
@@ -209,6 +213,12 @@ func argumentRules(action string, props map[string]any) []argumentRule {
 		add(when(requires("timeout_ms"), requires("wait_package")), "timeout_ms needs wait_package.")
 	case "read_list":
 		add(when(requires("exact"), requires("stop_on_text")), "exact requires stop_on_text.")
+	case "dismiss_notification":
+		add(alternatives("anyOf", requires("notification_key"), fieldIs("all", true)), "Provide notification_key or all:true.")
+	case "device_control":
+		add(when(fieldIs("action", "set_volume"), requires("stream")), "set_volume requires stream.")
+		add(when(fieldIs("action", "set_volume"), anyKey("level", "percent")), "set_volume requires level or percent.")
+		add(when(fieldIs("action", "set_ringer_mode"), requires("mode")), "set_ringer_mode requires mode.")
 	}
 	return rules
 }

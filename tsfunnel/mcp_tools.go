@@ -23,6 +23,7 @@ var toolActions = map[string]toolSpec{
 	"scripts": {"", false, screenNone, true}, "request_control": {"", true, screenNone, true},
 	"release": {"release", false, screenNone, false}, "files": {"files", true, screenNone, false},
 	"update": {"update", true, screenControl, false}, "termux": {"termux", true, screenControl, false},
+	"tasks": {"tasks", true, screenNone, false},
 }
 
 func schema(required []string, props map[string]any) map[string]any {
@@ -172,6 +173,22 @@ var phoneSchemas = map[string]map[string]any{
 		"raw":               withDefault(prop("boolean", "Single x/y tap only. Skip the covering window check. The tap may reach another app."), false),
 		"long_click":        withDefault(prop("boolean", "Do not combine with double_click."), false),
 		"double_click":      withDefault(prop("boolean", "Do not combine with long_click."), false),
+		"confirm":           withDefault(prop("boolean", "Show the owner's floating Approve / Cancel prompt on screen before clicking (when enabled in DroidPod Settings). No automatic keyword matching is performed."), false),
+		"confirm_bounds": map[string]any{
+			"type":                 "object",
+			"additionalProperties": false,
+			"allOf":                []map[string]any{screenshotIDCondition.schema},
+			"required":             []string{"x", "y", "width", "height"},
+			"description":          "Optional rectangle to highlight when confirm:true. Omit to highlight the click target itself.",
+			"properties": map[string]any{
+				"x":             coordProp,
+				"y":             coordProp,
+				"width":         integer(1, math.MaxInt32, ""),
+				"height":        integer(1, math.MaxInt32, ""),
+				"coord_space":   coordSpaceProp,
+				"screenshot_id": screenshotIDProp,
+			},
+		},
 		"return_screenshot": returnScreenshotProp,
 		"return_tree":       returnTreeProp,
 		"settle":            settleProp,
@@ -264,7 +281,11 @@ var phoneSchemas = map[string]map[string]any{
 		"settle":      settleProp,
 	}),
 	"list_apps": schema(nil, map[string]any{
-		"query": prop("string", ""),
+		"query":                prop("string", ""),
+		"all":                  withDefault(prop("boolean", "Include system, non-launcher, and metadata."), false),
+		"include_system":       prop("boolean", ""),
+		"include_non_launcher": prop("boolean", ""),
+		"include_details":      prop("boolean", ""),
 	}),
 	"open_app": schema([]string{"app"}, map[string]any{
 		"app":         nonblank(""),
@@ -282,8 +303,24 @@ var phoneSchemas = map[string]map[string]any{
 	}),
 	"get_notifications": schema(nil, map[string]any{
 		"package_filter": prop("string", ""),
-		"limit":          bounded(1, 100, 30, ""),
+		"limit":          bounded(1, 500, 30, ""),
 		"only_replyable": withDefault(prop("boolean", ""), false),
+	}),
+	"dismiss_notification": schema(nil, map[string]any{
+		"notification_key": nonblank(""),
+		"all":              withDefault(prop("boolean", ""), false),
+	}),
+	"tasks": tasksSchema(),
+	"device_info": schema(nil, map[string]any{
+		"package": nonblank("Optional package name for app metadata."),
+	}),
+	"device_control": schema([]string{"action"}, map[string]any{
+		"action":  enumProp("", "set_volume", "set_ringer_mode", "mute", "unmute", "open_settings"),
+		"stream":  enumProp("", "music", "ring", "notification", "alarm", "voice_call", "system"),
+		"level":   integer(0, 100, ""),
+		"percent": integer(0, 100, ""),
+		"mode":    enumProp("", "normal", "vibrate", "silent"),
+		"panel":   enumProp("", "wifi", "bluetooth", "display", "sound", "battery", "location", "apps", "storage", "security", "date", "accessibility", "notifications", "settings"),
 	}),
 	"notification_action": schema([]string{"action_key"}, map[string]any{
 		"action_key": nonblank("Single-use key from this client's phone.notifications(). Reuse only to check an earlier attempt."),
@@ -316,6 +353,31 @@ var taskProp = map[string]any{"type": "string", "pattern": fileIDPattern}
 const pagePattern = "^p[1-9][0-9]{0,9}$"
 
 var pageProp = map[string]any{"type": "string", "pattern": pagePattern}
+
+func tasksSchema() map[string]any {
+	return schema([]string{"action"}, map[string]any{
+		"action":         enumProp("", "list", "get", "create", "update", "check", "delete"),
+		"id":             nonblank(""),
+		"kind":           enumProp("", "timed", "checklist"),
+		"title":          map[string]any{"type": "string", "minLength": 1, "maxLength": 160, "pattern": visiblePattern},
+		"message":        map[string]any{"type": "string", "maxLength": 2000},
+		"schedule_mode":  enumProp("", "none", "once", "interval", "calendar", "season"),
+		"trigger_at":     nonblank("ISO-8601 or epoch ms."),
+		"year":           integer(1970, 2200, ""),
+		"month":          integer(1, 12, ""),
+		"day":            integer(1, 31, ""),
+		"hour":           integer(0, 23, ""),
+		"minute":         integer(0, 59, ""),
+		"second":         integer(0, 59, ""),
+		"day_of_week":    integer(1, 7, "1=Mon..7=Sun."),
+		"interval_value": integer(1, 1000000, ""),
+		"interval_unit":  enumProp("", "seconds", "minutes", "hours", "days", "weeks", "months", "years"),
+		"season":         enumProp("", "spring", "summer", "autumn", "winter"),
+		"checked":        prop("boolean", ""),
+		"enabled":        prop("boolean", ""),
+		"query":          prop("string", ""),
+	})
+}
 
 func tool(name, description string, input map[string]any) map[string]any {
 	return map[string]any{"name": name, "description": description, "inputSchema": input}
@@ -383,4 +445,5 @@ var mcpTools = []map[string]any{
 		"background": withDefault(prop("boolean", "Run in background and return stdout/stderr/exit_code (default true). False opens a visible Termux session."), true),
 		"timeout_ms": bounded(1000, 40000, 20000, "Maximum wait for background output in milliseconds."),
 	})),
+	tool("tasks", "Manage checklist tasks and scheduled notification reminders (list, get, create, update, check, delete).", tasksSchema()),
 }

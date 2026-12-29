@@ -140,7 +140,8 @@ var knownRPCActions = map[string]bool{
 	"status": true, "get_tree": true, "find": true, "read_text": true, "screenshot": true, "wait": true,
 	"click": true, "type": true, "clipboard": true, "scroll": true, "drag": true,
 	"pinch": true, "key": true, "global_action": true, "open_app": true, "open_url": true,
-	"list_apps": true, "get_notifications": true, "reply_notification": true, "notification_action": true, "read_list": true,
+	"list_apps": true, "get_notifications": true, "reply_notification": true, "notification_action": true, "dismiss_notification": true, "read_list": true,
+	"tasks": true, "device_info": true, "device_control": true,
 	"files": true, "release": true, "update": true, "termux": true, "pairing_code": true,
 	"take_begin": true, "take_frame": true, "take_input": true, "take_end": true, "take_idle_end": true,
 }

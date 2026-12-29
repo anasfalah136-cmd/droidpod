@@ -182,6 +182,21 @@ public class PhoneAccessibilityService extends AccessibilityService {
         return canCover();
     }
 
+    static boolean previewConfirm(
+            Rect bounds,
+            int px,
+            int py,
+            int waitSeconds,
+            boolean defaultApprove,
+            CriticalConfirmOverlay.PreviewListener listener) {
+        PhoneAccessibilityService svc = instance;
+        if (svc == null) return false;
+        CriticalConfirmOverlay co = svc.confirmOverlay;
+        if (co == null) return false;
+        co.previewAsync(bounds, px, py, waitSeconds, defaultApprove, listener);
+        return true;
+    }
+
     void dismissBlackScreen(BlackScreen screen) {
         closeBlackScreen(screen, false);
     }
@@ -620,7 +635,10 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private static final Set<String> CLICK_KEYS = keys(
             "node_id", "target", "text", "desc", "hint", "text_regex", "res_id", "class", "editable", "clickable", "within", "index",
             "x", "y", "coord_space", "screenshot_id", "raw", "long_click", "double_click",
+            "confirm", "confirm_bounds",
             "return_screenshot", "return_tree", "settle");
+    private static final Set<String> CONFIRM_BOUNDS_KEYS = keys(
+            "x", "y", "width", "height", "coord_space", "screenshot_id");
     private static final Set<String> DRAG_KEYS = keys(
             "from_node_id", "from", "x1", "y1", "to_node_id", "to", "x2", "y2",
             "coord_space", "screenshot_id", "hold_ms", "duration_ms",
@@ -656,7 +674,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
             case "grid": case "only_interactive": case "editable": case "clickable":
             case "raw": case "long_click": case "double_click": case "return_tree": case "return_screenshot":
             case "append": case "ime_fallback": case "submit": case "exact": case "allow_deep_link":
-            case "only_replyable": case "allow_duplicate":
+            case "only_replyable": case "allow_duplicate": case "confirm":
                 strictBool(p, key, input);
                 return;
             case "node_id": case "from_node_id": case "to_node_id":
@@ -675,7 +693,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
             case "scale": case "zoom":
                 valid = v instanceof Number;
                 break;
-            case "crop":
+            case "crop": case "confirm_bounds":
                 valid = v instanceof JSONObject;
                 break;
             case "target": case "from": case "to": case "within": case "group_selector":
@@ -3898,6 +3916,14 @@ public class PhoneAccessibilityService extends AccessibilityService {
             throw BridgeException.notSent("invalid_args",
                     "Provide node_id, a selector (top-level or target), or x and y.");
         }
+        boolean confirm = p.optBoolean("confirm", false);
+        JSONObject confirmBoundsJson = hasValue(p, "confirm_bounds") ? p.optJSONObject("confirm_bounds") : null;
+        if (confirmBoundsJson != null && !confirm) {
+            throw BridgeException.notSent("invalid_args", "confirm_bounds requires confirm:true.");
+        }
+        if (confirmBoundsJson != null) {
+            validateConfirmBoundsObject(confirmBoundsJson);
+        }
         guardInput(false);
 
         Snapshot before = snapshot();
@@ -3924,7 +3950,8 @@ public class PhoneAccessibilityService extends AccessibilityService {
             } else {
                 rejectIfCovered(tx, ty, -1, true);
             }
-            confirmIfCriticalAtPoint(tx, ty);
+            Rect customBounds = confirmBoundsJson != null ? mapConfirmBounds(p, confirmBoundsJson, ctx) : null;
+            confirmIfRequested(confirm, customBounds, customBounds == null ? shapeBoundsAtPoint(tx, ty) : null, tx, ty);
             if (doubleClick) {
                 cursorPress(tx, ty, DOUBLE_TAP_TOTAL_MS);
                 requireCompleted(doubleTap(tx, ty));
@@ -3959,7 +3986,8 @@ public class PhoneAccessibilityService extends AccessibilityService {
             int cy = r.centerY();
             aimCursor(cx, cy, waitCursor(settleMode));
             rejectIfCovered(cx, cy, target.getWindowId(), false);
-            confirmIfCriticalNode(target, null, r, cx, cy);
+            Rect customBounds = confirmBoundsJson != null ? mapConfirmBounds(p, confirmBoundsJson, screenContext()) : null;
+            confirmIfRequested(confirm, customBounds, r, cx, cy);
             cursorPress(cx, cy, DOUBLE_TAP_TOTAL_MS);
             requireCompleted(doubleTap(cx, cy));
             out.put("outcome", BridgeException.SENT);
@@ -3981,9 +4009,10 @@ public class PhoneAccessibilityService extends AccessibilityService {
         // Either way the input lands on the target's centre; bring the cursor there first.
         aimCursorAt(target, false, waitCursor(settleMode));
         Rect confirmRect = visibleBounds(target);
-        confirmIfCriticalNode(target, actionable, confirmRect,
-                confirmRect != null ? confirmRect.centerX() : 0,
-                confirmRect != null ? confirmRect.centerY() : 0);
+        Rect customBounds = confirmBoundsJson != null ? mapConfirmBounds(p, confirmBoundsJson, screenContext()) : null;
+        int confirmPx = confirmRect != null ? confirmRect.centerX() : 0;
+        int confirmPy = confirmRect != null ? confirmRect.centerY() : 0;
+        confirmIfRequested(confirm, customBounds, confirmRect, confirmPx, confirmPy);
         long at = now();
         if (!preferGesture && actionable != null) {
             cursorPressNode(target, longClick);
@@ -4049,59 +4078,72 @@ public class PhoneAccessibilityService extends AccessibilityService {
         throw BridgeException.notSent("not_visible", "The target is off screen.").withScreen();
     }
 
-    private void confirmIfCriticalNode(
-            AccessibilityNodeInfo target,
-            AccessibilityNodeInfo actionable,
-            Rect bounds,
-            int px,
-            int py) throws BridgeException {
-        if (!Prefs.criticalConfirmEnabled(this)) return;
-        CriticalConfirmOverlay co = confirmOverlay;
-        if (co == null || target == null) return;
-        CriticalActionDetector.Category cat = detectCriticalCategory(target, actionable);
-        if (cat == CriticalActionDetector.Category.NONE) return;
-        runCriticalConfirmation(co, cat, bounds, px, py);
+    private static void validateConfirmBoundsObject(JSONObject cb) throws BridgeException {
+        validateOptions(cb, CONFIRM_BOUNDS_KEYS, true, "phone.click.confirm_bounds", null);
+        if (!hasValue(cb, "x") || !hasValue(cb, "y") || !hasValue(cb, "width") || !hasValue(cb, "height")) {
+            throw BridgeException.notSent("invalid_args",
+                    "confirm_bounds requires x, y, width and height.");
+        }
+        String space = cb.isNull("coord_space") ? "screen" : cb.optString("coord_space", "screen");
+        if (!"screen".equals(space) && !"screenshot".equals(space)) {
+            throw BridgeException.notSent("invalid_args",
+                    "confirm_bounds.coord_space must be screen or screenshot.");
+        }
+        if (hasValue(cb, "screenshot_id") && !"screenshot".equals(space)) {
+            throw BridgeException.notSent("invalid_args",
+                    "confirm_bounds.screenshot_id requires coord_space screenshot.");
+        }
     }
 
-    private void confirmIfCriticalAtPoint(int tx, int ty) throws BridgeException {
-        if (!Prefs.criticalConfirmEnabled(this)) return;
+    private Rect mapConfirmBounds(JSONObject p, JSONObject cb, Screenshot.ScreenContext ctx)
+            throws BridgeException {
+        int bx = strictInt(cb, "x", true);
+        int by = strictInt(cb, "y", true);
+        int bw = strictInt(cb, "width", true);
+        int bh = strictInt(cb, "height", true);
+        Screenshot shot = Screenshot.forCoordinates(lastScreenshotFor(p), p, cb, ctx);
+        Rect r;
+        if (shot != null) {
+            int[] p1 = shot.map(bx, by);
+            int[] p2 = shot.map(bx + bw - 1, by + bh - 1);
+            r = new Rect(Math.min(p1[0], p2[0]), Math.min(p1[1], p2[1]),
+                    Math.max(p1[0], p2[0]) + 1, Math.max(p1[1], p2[1]) + 1);
+        } else {
+            r = new Rect(bx, by, bx + bw, by + bh);
+        }
+        if (!r.intersect(0, 0, ctx.width, ctx.height) || r.width() < 4 || r.height() < 4) {
+            throw BridgeException.notSent("out_of_bounds",
+                    "confirm_bounds is outside the " + ctx.width + "x" + ctx.height + " screen.");
+        }
+        return r;
+    }
+
+    private void confirmIfRequested(
+            boolean confirm,
+            Rect customBounds,
+            Rect fallbackBounds,
+            int px,
+            int py) throws BridgeException {
+        if (!confirm || !Prefs.criticalConfirmEnabled(this)) return;
         CriticalConfirmOverlay co = confirmOverlay;
         if (co == null) return;
-        AccessibilityNodeInfo hit = findCriticalNodeAtPoint(tx, ty);
-        if (hit == null) return;
-        AccessibilityNodeInfo shapeNode = hit;
-        if (!shapeNode.isClickable()) {
-            AccessibilityNodeInfo cur = shapeNode;
-            for (int up = 0; up < 3 && cur != null; up++) {
-                cur = cur.getParent();
-                if (cur != null && cur.isClickable() && cur.isVisibleToUser()) {
-                    shapeNode = cur;
-                    break;
-                }
-            }
+        Rect highlight = customBounds != null ? customBounds : fallbackBounds;
+        int pointerX = px;
+        int pointerY = py;
+        if (customBounds != null && !customBounds.contains(px, py)) {
+            pointerX = customBounds.centerX();
+            pointerY = customBounds.centerY();
         }
-        CriticalActionDetector.Category cat = detectCriticalCategory(hit, shapeNode);
-        if (cat == CriticalActionDetector.Category.NONE) return;
-        Rect r = visibleBounds(shapeNode);
-        runCriticalConfirmation(co, cat, r, tx, ty);
-    }
-
-    private void runCriticalConfirmation(
-            CriticalConfirmOverlay co,
-            CriticalActionDetector.Category cat,
-            Rect bounds,
-            int px,
-            int py) throws BridgeException {
         int waitSeconds = Prefs.criticalConfirmSeconds(this);
         boolean defaultApprove = Prefs.criticalConfirmDefaultApprove(this);
-        CriticalConfirmOverlay.Outcome outcome = co.confirm(cat, bounds, px, py, waitSeconds, defaultApprove);
+        CriticalConfirmOverlay.Outcome outcome = co.confirm(highlight, pointerX, pointerY, waitSeconds, defaultApprove);
         recheckScreen();
         if (outcome == CriticalConfirmOverlay.Outcome.CANCELLED
                 || outcome == CriticalConfirmOverlay.Outcome.AUTO_CANCELLED) {
             throw BridgeException.notSent("cancelled_by_owner",
                     outcome == CriticalConfirmOverlay.Outcome.CANCELLED
-                            ? "The owner cancelled this critical action on screen."
-                            : "This critical action was automatically cancelled after the countdown.")
+                            ? "The owner cancelled this action on screen."
+                            : "This action was automatically cancelled after the countdown.")
                     .withScreen();
         }
         if (outcome == CriticalConfirmOverlay.Outcome.INTERRUPTED) {
@@ -4110,42 +4152,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
         }
     }
 
-    private CriticalActionDetector.Category detectCriticalCategory(
-            AccessibilityNodeInfo node,
-            AccessibilityNodeInfo promoted) {
-        ArrayList<String> labels = new ArrayList<>();
-        collectCriticalLabels(node, labels, 0);
-        if (promoted != null && !promoted.equals(node)) {
-            collectCriticalLabels(promoted, labels, 1);
-        }
-        return CriticalActionDetector.detect(labels.toArray(new String[0]));
-    }
-
-    private void collectCriticalLabels(AccessibilityNodeInfo node, List<String> out, int depth) {
-        if (node == null || depth > 2 || out.size() >= 12 || node.isPassword()) return;
-        CharSequence t = node.getText();
-        if (t != null) out.add(t.toString());
-        CharSequence d = node.getContentDescription();
-        if (d != null) out.add(d.toString());
-        if (Build.VERSION.SDK_INT >= 26) {
-            CharSequence h = node.getHintText();
-            if (h != null) out.add(h.toString());
-        }
-        String resId = node.getViewIdResourceName();
-        if (resId != null) {
-            int slash = resId.lastIndexOf('/');
-            out.add((slash >= 0 && slash + 1 < resId.length() ? resId.substring(slash + 1) : resId)
-                    .replace('_', ' ').replace('-', ' '));
-        }
-        if (depth < 2 && out.size() < 12) {
-            int count = Math.min(node.getChildCount(), 6);
-            for (int i = 0; i < count && out.size() < 12; i++) {
-                collectCriticalLabels(node.getChild(i), out, depth + 1);
-            }
-        }
-    }
-
-    private AccessibilityNodeInfo findCriticalNodeAtPoint(int tx, int ty) {
+    private Rect shapeBoundsAtPoint(int tx, int ty) {
         try {
             List<AccessibilityWindowInfo> windows = windowsSafe();
             Rect b = new Rect();
@@ -4157,7 +4164,19 @@ public class PhoneAccessibilityService extends AccessibilityService {
                 w.getBoundsInScreen(b);
                 if (!b.contains(tx, ty)) continue;
                 AccessibilityNodeInfo hit = deepestNodeAt(root, tx, ty, 0);
-                if (hit != null) return hit;
+                if (hit == null) continue;
+                AccessibilityNodeInfo shapeNode = hit;
+                if (!shapeNode.isClickable()) {
+                    AccessibilityNodeInfo cur = shapeNode;
+                    for (int up = 0; up < 3 && cur != null; up++) {
+                        cur = cur.getParent();
+                        if (cur != null && cur.isClickable() && cur.isVisibleToUser()) {
+                            shapeNode = cur;
+                            break;
+                        }
+                    }
+                }
+                return visibleBounds(shapeNode);
             }
         } catch (Throwable ignored) {
         }

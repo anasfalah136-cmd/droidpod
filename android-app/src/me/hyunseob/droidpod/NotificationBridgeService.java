@@ -399,6 +399,8 @@ public class NotificationBridgeService extends NotificationListenerService {
         String bigText = charSeq(extras.getCharSequence(Notification.EXTRA_BIG_TEXT));
         String subText = charSeq(extras.getCharSequence(Notification.EXTRA_SUB_TEXT));
         String convTitle = charSeq(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
+        String summaryText = charSeq(extras.getCharSequence(Notification.EXTRA_SUMMARY_TEXT));
+        String infoText = charSeq(extras.getCharSequence(Notification.EXTRA_INFO_TEXT));
         if (text.isEmpty() && bigText.isEmpty() && title.isEmpty()) return null;
 
         try {
@@ -410,6 +412,46 @@ public class NotificationBridgeService extends NotificationListenerService {
             if (!convTitle.isEmpty()) obj.put("room", convTitle);
             else if (!subText.isEmpty()) obj.put("room", subText);
             obj.put("text", !bigText.isEmpty() ? bigText : text);
+            if (!bigText.isEmpty()) obj.put("big_text", bigText);
+            if (!subText.isEmpty()) obj.put("sub_text", subText);
+            if (!summaryText.isEmpty()) obj.put("summary_text", summaryText);
+            if (!infoText.isEmpty()) obj.put("info_text", infoText);
+            if (notif.category != null && !notif.category.isEmpty()) obj.put("category", notif.category);
+            if (Build.VERSION.SDK_INT >= 26 && notif.getChannelId() != null && !notif.getChannelId().isEmpty()) {
+                obj.put("channel_id", notif.getChannelId());
+            }
+            if (notif.getGroup() != null && !notif.getGroup().isEmpty()) obj.put("group", notif.getGroup());
+            boolean ongoing = (notif.flags & Notification.FLAG_ONGOING_EVENT) != 0 || !sbn.isClearable();
+            obj.put("ongoing", ongoing);
+            obj.put("clearable", sbn.isClearable());
+
+            CharSequence[] lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+            if (lines != null && lines.length > 0) {
+                JSONArray arr = new JSONArray();
+                for (CharSequence line : lines) {
+                    String ls = charSeq(line);
+                    if (!ls.isEmpty()) arr.put(ls);
+                }
+                if (arr.length() > 0) obj.put("text_lines", arr);
+            }
+            android.os.Parcelable[] messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES);
+            if (messages != null && messages.length > 0) {
+                JSONArray arr = new JSONArray();
+                for (android.os.Parcelable m : messages) {
+                    if (!(m instanceof Bundle)) continue;
+                    Bundle mb = (Bundle) m;
+                    String msgText = charSeq(mb.getCharSequence("text"));
+                    if (msgText.isEmpty()) continue;
+                    JSONObject mo = new JSONObject();
+                    String sender = charSeq(mb.getCharSequence("sender"));
+                    if (!sender.isEmpty()) mo.put("sender", sender);
+                    mo.put("text", msgText);
+                    long ts = mb.getLong("time", 0L);
+                    if (ts > 0L) mo.put("time", ts);
+                    arr.put(mo);
+                }
+                if (arr.length() > 0) obj.put("messages", arr);
+            }
             return obj;
         } catch (Exception ignored) {
             return null;
@@ -449,7 +491,7 @@ public class NotificationBridgeService extends NotificationListenerService {
         // Targets whose notification is gone can no longer be replied to.
         replyTargets.keySet().retainAll(activeByKey.keySet());
 
-        int max = Math.max(1, Math.min(limit, 100));
+        int max = Math.max(1, Math.min(limit, 500));
         // Checked on every read, so the switch in the app takes effect at once
         // for notifications that were recorded before it was flipped.
         boolean guard = Prefs.sensitiveGuardEnabled(this);
@@ -475,11 +517,19 @@ public class NotificationBridgeService extends NotificationListenerService {
                 if (!seen.add(key + "|" + item.optLong("posted_at") + "|" + item.optString("text"))) continue;
 
                 JSONObject out = new JSONObject();
+                out.put("notification_key", key);
                 out.put("package", pkg);
                 out.put("posted_at", item.optLong("posted_at"));
                 if (item.has("title")) out.put("title", item.optString("title"));
                 if (item.has("room")) out.put("room", item.optString("room"));
                 out.put("text", item.optString("text"));
+                for (String optStr : new String[] {"big_text", "sub_text", "summary_text", "info_text", "category", "channel_id", "group"}) {
+                    if (item.has(optStr)) out.put(optStr, item.optString(optStr));
+                }
+                if (item.has("ongoing")) out.put("ongoing", item.optBoolean("ongoing"));
+                if (item.has("clearable")) out.put("clearable", item.optBoolean("clearable"));
+                if (item.has("text_lines")) out.put("text_lines", item.getJSONArray("text_lines"));
+                if (item.has("messages")) out.put("messages", item.getJSONArray("messages"));
                 StatusBarNotification live = latest ? activeByKey.get(key) : null;
                 out.put("active", live != null);
                 if (live != null) actions.describe(before, client, live, item, out);
@@ -502,6 +552,71 @@ public class NotificationBridgeService extends NotificationListenerService {
      *
      * @param client the paired client that is calling, as tsfunnel names it
      */
+    private static final Set<String> DISMISS_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "notification_key", "all")));
+
+    public JSONObject dismissNotification(JSONObject p, String client) throws Exception {
+        PhoneAccessibilityService.validateOptions(p, DISMISS_KEYS, true, "phone.dismissNotification", null);
+        boolean dismissAll = p.optBoolean("all", false);
+        String targetKey = p.optString("notification_key", "");
+        if (!dismissAll && targetKey.isEmpty()) {
+            throw BridgeException.notSent("invalid_args", "Provide notification_key or all:true.");
+        }
+        StatusBarNotification[] active;
+        try {
+            active = getActiveNotifications();
+        } catch (Exception e) {
+            active = null;
+        }
+        if (dismissAll) {
+            int dismissed = 0;
+            int skippedOngoing = 0;
+            if (active != null) {
+                InputPauseGuard.beforeInput(this);
+                for (StatusBarNotification sbn : active) {
+                    if (sbn == null || BridgeService.PACKAGE.equals(sbn.getPackageName())) continue;
+                    if (TakeControl.hideNotification(this, sbn.getPostTime())) continue;
+                    if (isProtected(sbn.getPackageName())) continue;
+                    if (!sbn.isClearable()) {
+                        skippedOngoing++;
+                        continue;
+                    }
+                    cancelNotification(sbn.getKey());
+                    dismissed++;
+                }
+            }
+            return new JSONObject()
+                    .put("outcome", BridgeException.SENT)
+                    .put("dismissed_count", dismissed)
+                    .put("skipped_ongoing", skippedOngoing);
+        }
+        StatusBarNotification match = null;
+        if (active != null) {
+            for (StatusBarNotification sbn : active) {
+                if (sbn != null && targetKey.equals(sbn.getKey())) {
+                    match = sbn;
+                    break;
+                }
+            }
+        }
+        if (match == null || TakeControl.hideNotification(this, match.getPostTime())) {
+            throw BridgeException.notSent("notification_gone", "That notification is no longer active.");
+        }
+        if (isProtected(match.getPackageName())) {
+            throw BridgeException.blockedApp(match.getPackageName());
+        }
+        if (!match.isClearable()) {
+            throw BridgeException.notSent("invalid_args", "Notification is ongoing and cannot be dismissed.");
+        }
+        InputPauseGuard.beforeInput(this);
+        cancelNotification(match.getKey());
+        return new JSONObject()
+                .put("outcome", BridgeException.SENT)
+                .put("dismissed", true)
+                .put("notification_key", targetKey)
+                .put("package", match.getPackageName());
+    }
+
     private static final Set<String> REPLY_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "reply_key", "message", "operation_id", "allow_duplicate")));
 

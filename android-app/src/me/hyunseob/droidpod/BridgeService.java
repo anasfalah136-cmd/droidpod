@@ -40,6 +40,8 @@ public class BridgeService extends Service {
     public static final String PACKAGE = "me.hyunseob.droidpod";
     /** Restart tsfunnel even when hostname and auth key are unchanged (the UI's explicit restart). */
     public static final String EXTRA_FORCE_RESTART = "force_restart";
+    private static final String ACTION_TOGGLE_PAUSE = "me.hyunseob.droidpod.ACTION_TOGGLE_PAUSE";
+    private static final int REQ_TOGGLE_PAUSE = 2;
     public static final String CHANNEL_ID = "droidpod_channel";
     public static final String ALERT_CHANNEL_ID = "droidpod_alerts";
     private static final int ALERT_NOTIFICATION_ID = 2;
@@ -294,6 +296,11 @@ public class BridgeService extends Service {
         startLocalRpcServer();
         supervisor.startTsFunnelSupervisor();
         Updater.onServiceStart(this);
+        TaskScheduler.reschedule(this);
+        monitorScheduler.scheduleWithFixedDelay(() -> {
+            if (!running) return;
+            TaskScheduler.tickIfDue(getApplicationContext());
+        }, 1, 1, TimeUnit.SECONDS);
         // Periodically sync Tailscale health & battery/data restrictions in the
         // background so alerts surface even when the user hasn't opened the app.
         monitorScheduler.scheduleWithFixedDelay(() -> {
@@ -385,6 +392,11 @@ public class BridgeService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_TOGGLE_PAUSE.equals(intent.getAction())) {
+            // Non-exported service: only DroidPod's own notification action can trigger this.
+            setPaused(this, !Prefs.isPaused(this));
+            return START_STICKY;
+        }
         if (intent != null) {
             SharedPreferences sp = getSharedPreferences(Prefs.PREFS, MODE_PRIVATE);
             boolean changed = intent.getBooleanExtra(EXTRA_FORCE_RESTART, false);
@@ -547,6 +559,7 @@ public class BridgeService extends Service {
             alerts.setDescription(getString(R.string.channel_alerts_desc));
             nm.createNotificationChannel(alerts);
             Updater.createChannel(this, nm);
+            TaskScheduler.createChannel(this);
         }
     }
 
@@ -566,6 +579,15 @@ public class BridgeService extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
+        boolean paused = Prefs.isPaused(this);
+        Intent toggle = new Intent(this, BridgeService.class).setAction(ACTION_TOGGLE_PAUSE);
+        PendingIntent togglePi = PendingIntent.getService(
+                this, REQ_TOGGLE_PAUSE, toggle,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        b.addAction(new Notification.Action.Builder(
+                null,
+                getString(paused ? R.string.action_resume : R.string.action_pause),
+                togglePi).build());
         if (BrowserDisplay.launchBlockReason(this) == 0) {
             PendingIntent open = PendingIntent.getActivity(this, 1, BrowserDisplay.intent(this), PendingIntent.FLAG_IMMUTABLE);
             b.addAction(new Notification.Action.Builder(null, getString(R.string.browser_open), open).build());

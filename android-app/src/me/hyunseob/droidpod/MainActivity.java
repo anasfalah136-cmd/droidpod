@@ -85,6 +85,7 @@ import me.hyunseob.droidpod.browser.ManagedBrowserEngine;
 
 public class MainActivity extends Activity {
     private static final String TAG = "DroidPod";
+    static final String EXTRA_OPEN_TASKS = "open_tasks";
     // Palette tokens shared with tsfunnel/authorize.go (Canon utility standard).
     private static final int BG = 0xFF141619;
     private static final int SURFACE = 0xFF1C2026;
@@ -250,6 +251,10 @@ public class MainActivity extends Activity {
     private TextView criticalWaitValue;
     private Button criticalWaitMinus;
     private Button criticalWaitPlus;
+    private TextView criticalPreviewStatus;
+    private Button criticalPreviewBtn;
+    private TextView tasksSummary;
+    private AlertDialog tasksDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -330,6 +335,7 @@ public class MainActivity extends Activity {
         handleIncomingIntent(getIntent());
         BridgeService.ensureStarted(this);
         updateUi();
+        handleOpenTasksIntent(getIntent());
     }
 
     /**
@@ -352,6 +358,7 @@ public class MainActivity extends Activity {
         if (diagnosticsDialog != null) diagnosticsDialog.dismiss();
         if (guardAppsDialog != null) guardAppsDialog.dismiss();
         if (updatePermissionDialog != null) updatePermissionDialog.dismiss();
+        if (tasksDialog != null) tasksDialog.dismiss();
         super.onDestroy();
         syncBackCallback(false);
     }
@@ -934,6 +941,7 @@ public class MainActivity extends Activity {
 
         container.addView(buildBrowserCard(), topMargin(14));
         container.addView(buildScriptsCard(), topMargin(14));
+        container.addView(buildTasksCard(), topMargin(14));
         container.addView(buildCriticalConfirmCard(), topMargin(14));
         container.addView(buildTermuxCard(), topMargin(14));
         container.addView(buildUpdatesCard(), topMargin(14));
@@ -1112,7 +1120,65 @@ public class MainActivity extends Activity {
         TextView waitDesc = text(getString(R.string.critical_confirm_wait_desc), 12, TEXT_DIM, false);
         waitDesc.setLineSpacing(dp(2), 1f);
         card.addView(settingRow(getString(R.string.critical_confirm_wait_title), waitDesc, stepper), topMargin(14));
+
+        addDivider(card, 14);
+        criticalPreviewStatus = text(getString(R.string.critical_confirm_preview_desc), 12, TEXT_DIM, false);
+        criticalPreviewStatus.setLineSpacing(dp(2), 1f);
+        criticalPreviewBtn = button(getString(R.string.critical_confirm_preview_btn), false);
+        criticalPreviewBtn.setOnClickListener(this::previewCriticalConfirm);
+        card.addView(settingRow(getString(R.string.critical_confirm_preview_title),
+                criticalPreviewStatus, criticalPreviewBtn), topMargin(14));
         return card;
+    }
+
+    private void previewCriticalConfirm(View anchor) {
+        int[] loc = new int[2];
+        anchor.getLocationOnScreen(loc);
+        android.graphics.Rect bounds = new android.graphics.Rect(
+                loc[0], loc[1], loc[0] + anchor.getWidth(), loc[1] + anchor.getHeight());
+        boolean started = PhoneAccessibilityService.previewConfirm(
+                bounds,
+                bounds.centerX(),
+                bounds.centerY(),
+                Prefs.criticalConfirmSeconds(this),
+                Prefs.criticalConfirmDefaultApprove(this),
+                outcome -> runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || criticalPreviewStatus == null) return;
+                    int msgRes;
+                    int color;
+                    switch (outcome) {
+                        case APPROVED:
+                            msgRes = R.string.critical_confirm_preview_approved;
+                            color = GREEN_TEXT;
+                            break;
+                        case AUTO_APPROVED:
+                            msgRes = R.string.critical_confirm_preview_auto_approved;
+                            color = GREEN_TEXT;
+                            break;
+                        case CANCELLED:
+                            msgRes = R.string.critical_confirm_preview_cancelled;
+                            color = AMBER_TEXT;
+                            break;
+                        case AUTO_CANCELLED:
+                            msgRes = R.string.critical_confirm_preview_auto_cancelled;
+                            color = AMBER_TEXT;
+                            break;
+                        case INTERRUPTED:
+                        default:
+                            msgRes = R.string.critical_confirm_preview_desc;
+                            color = TEXT_DIM;
+                            break;
+                    }
+                    setText(criticalPreviewStatus, getString(msgRes));
+                    criticalPreviewStatus.setTextColor(color);
+                }));
+        if (!started) {
+            setText(criticalPreviewStatus, getString(R.string.critical_confirm_preview_needs_a11y));
+            criticalPreviewStatus.setTextColor(AMBER_TEXT);
+        } else {
+            setText(criticalPreviewStatus, getString(R.string.critical_confirm_preview_running));
+            criticalPreviewStatus.setTextColor(TEXT_DIM);
+        }
     }
 
     private View switchRow(int title, int desc, boolean checked, Consumer<Boolean> changed) {
@@ -1424,6 +1490,7 @@ public class MainActivity extends Activity {
         bindStep(settingsSteps[4], ui.tsState, !ui.live,
                 ui.tsTitle, ui.tsDesc, ui.tsAction, ui.tsPrimary, tsRun, ui.tsSubDone, ui.tsSubProgress);
         renderScripts(ui.st);
+        renderTasksSummary();
         renderDiagnostics(ui.st);
     }
 
@@ -2438,6 +2505,409 @@ public class MainActivity extends Activity {
         }, "droidpod-license").start();
     }
 
+    // ---- Task Scheduler -----------------------------------------------------
+
+    private LinearLayout buildTasksCard() {
+        LinearLayout card = card();
+        card.addView(text(getString(R.string.settings_tasks_title), 16, TEXT, true));
+
+        TextView desc = text(getString(R.string.settings_tasks_desc), 12, TEXT_DIM, false);
+        desc.setLineSpacing(dp(2), 1f);
+        card.addView(desc, topMargin(4));
+
+        tasksSummary = text(getString(R.string.tasks_empty), 12, TEXT_DIM, false);
+        Button manage = button(getString(R.string.tasks_manage_btn), false);
+        manage.setOnClickListener(v -> showTasks());
+        card.addView(settingRow(getString(R.string.tasks_list_label), tasksSummary, manage), topMargin(14));
+        return card;
+    }
+
+    private void renderTasksSummary() {
+        if (tasksSummary == null) return;
+        int[] c = TaskStore.summaryCounts(this);
+        if (c[0] == 0) {
+            setText(tasksSummary, getString(R.string.tasks_empty));
+        } else {
+            setText(tasksSummary, getString(R.string.tasks_summary_counts, c[1], c[2], c[3]));
+        }
+    }
+
+    private void showTasks() {
+        if (tasksDialog != null) tasksDialog.dismiss();
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+        final String[] filter = {"all"};
+        LinearLayout tabsRow = new LinearLayout(this);
+        tabsRow.setOrientation(LinearLayout.HORIZONTAL);
+        tabsRow.setPadding(dp(3), dp(3), dp(3), dp(3));
+        GradientDrawable tbg = new GradientDrawable();
+        tbg.setCornerRadius(dp(10));
+        tbg.setColor(BG);
+        tbg.setStroke(dp(1), STROKE);
+        tabsRow.setBackground(tbg);
+
+        String[] keys = {"all", "scheduled", "checklist", "done"};
+        int[] labels = {
+            R.string.tasks_filter_all,
+            R.string.tasks_filter_scheduled,
+            R.string.tasks_filter_checklist,
+            R.string.tasks_filter_done
+        };
+        TextView[] tabViews = new TextView[keys.length];
+        LinearLayout listContainer = new LinearLayout(this);
+        listContainer.setOrientation(LinearLayout.VERTICAL);
+
+        Runnable[] rebuildList = new Runnable[1];
+        rebuildList[0] = () -> {
+            for (int i = 0; i < keys.length; i++) {
+                boolean active = keys[i].equals(filter[0]);
+                tabViews[i].setTextColor(active ? Color.WHITE : TEXT_DIM);
+                tabViews[i].setBackgroundColor(active ? GREEN_PRIMARY : Color.TRANSPARENT);
+            }
+            listContainer.removeAllViews();
+            List<TaskItem> all = TaskStore.all(this);
+            int shown = 0;
+            for (TaskItem item : all) {
+                if ("scheduled".equals(filter[0]) && (item.checked || !TaskItem.KIND_TIMED.equals(item.kind))) continue;
+                if ("checklist".equals(filter[0]) && (item.checked || !TaskItem.KIND_CHECKLIST.equals(item.kind))) continue;
+                if ("done".equals(filter[0]) && !item.checked) continue;
+
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(8), dp(8), dp(8), dp(8));
+                if (shown > 0) {
+                    View sep = new View(this);
+                    sep.setBackgroundColor(STROKE);
+                    listContainer.addView(sep, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+                }
+
+                CheckBox cb = new CheckBox(this);
+                cb.setChecked(item.checked);
+                cb.setOnCheckedChangeListener((btn, isChecked) -> {
+                    try {
+                        TaskStore.check(this, item.id, isChecked);
+                        TaskScheduler.reschedule(this);
+                        renderTasksSummary();
+                        rebuildList[0].run();
+                    } catch (Exception ignored) {
+                    }
+                });
+                row.addView(cb, wrap());
+
+                LinearLayout col = new LinearLayout(this);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setPadding(dp(8), 0, 0, 0);
+                TextView titleView = text(item.title, 14, item.checked ? TEXT_DIM : TEXT, true);
+                col.addView(titleView);
+                if (!item.message.isEmpty()) {
+                    TextView msgView = text(item.message, 12, TEXT_DIM, false);
+                    msgView.setMaxLines(2);
+                    msgView.setEllipsize(TextUtils.TruncateAt.END);
+                    col.addView(msgView, topMargin(2));
+                }
+                TextView metaView = text(TaskSchedule.formatSummary(this, item), 11, HINT, false);
+                col.addView(metaView, topMargin(2));
+                col.setOnClickListener(v -> showTaskEditorDialog(item, rebuildList[0]));
+                row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                listContainer.addView(row);
+                shown++;
+            }
+            if (shown == 0) {
+                listContainer.addView(text(getString(R.string.tasks_empty), 13, HINT, false), topMargin(10));
+            }
+        };
+
+        for (int i = 0; i < keys.length; i++) {
+            final int idx = i;
+            TextView tv = modeSegment(getString(labels[i]));
+            tv.setOnClickListener(v -> {
+                filter[0] = keys[idx];
+                rebuildList[0].run();
+            });
+            tabViews[i] = tv;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.leftMargin = dp(2);
+            tabsRow.addView(tv, lp);
+        }
+        root.addView(tabsRow);
+
+        ScrollView sv = new ScrollView(this);
+        sv.addView(listContainer);
+        LinearLayout.LayoutParams svLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(320));
+        svLp.topMargin = dp(10);
+        root.addView(sv, svLp);
+
+        rebuildList[0].run();
+
+        tasksDialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.settings_tasks_title)
+                .setView(root)
+                .setPositiveButton(R.string.tasks_new_btn, null)
+                .setNeutralButton(R.string.tasks_clear_done_btn, (d, w) -> {
+                    TaskStore.deleteCompleted(this);
+                    TaskScheduler.reschedule(this);
+                    renderTasksSummary();
+                })
+                .setNegativeButton(R.string.action_close, null)
+                .create();
+        tasksDialog.setOnDismissListener(d -> {
+            if (tasksDialog == d) tasksDialog = null;
+        });
+        tasksDialog.show();
+        Button addBtn = tasksDialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (addBtn != null) {
+            addBtn.setOnClickListener(v -> showTaskEditorDialog(null, rebuildList[0]));
+        }
+    }
+
+    private void showTaskEditorDialog(TaskItem existing, Runnable onSaved) {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+        EditText titleInput = field(getString(R.string.tasks_field_title), InputType.TYPE_CLASS_TEXT);
+        if (existing != null) titleInput.setText(existing.title);
+        form.addView(titleInput);
+
+        EditText msgInput = field(getString(R.string.tasks_field_message),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        if (existing != null) msgInput.setText(existing.message);
+        form.addView(msgInput, topMargin(8));
+
+        final String[] mode = {existing != null ? existing.scheduleMode : TaskItem.MODE_ONCE};
+        String[] modeKeys = {TaskItem.MODE_ONCE, TaskItem.MODE_INTERVAL, TaskItem.MODE_CALENDAR,
+                TaskItem.MODE_SEASON, TaskItem.MODE_NONE};
+        int[] modeLabels = {R.string.tasks_mode_once, R.string.tasks_mode_interval,
+                R.string.tasks_mode_calendar, R.string.tasks_mode_season, R.string.tasks_type_checklist};
+        LinearLayout modeRow = new LinearLayout(this);
+        modeRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView[] modeBtns = new TextView[modeKeys.length];
+
+        EditText dateInput = field("YYYY-MM-DD", InputType.TYPE_CLASS_TEXT);
+        EditText timeInput = field("HH:MM:SS", InputType.TYPE_CLASS_TEXT);
+        EditText intervalValInput = field("30", InputType.TYPE_CLASS_NUMBER);
+        String[] unitKeys = {TaskItem.UNIT_SECONDS, TaskItem.UNIT_MINUTES, TaskItem.UNIT_HOURS,
+                TaskItem.UNIT_DAYS, TaskItem.UNIT_WEEKS, TaskItem.UNIT_MONTHS, TaskItem.UNIT_YEARS};
+        final String[] selUnit = {existing != null && !existing.intervalUnit.isEmpty()
+                ? existing.intervalUnit : TaskItem.UNIT_MINUTES};
+        String[] seasonKeys = {TaskItem.SEASON_SPRING, TaskItem.SEASON_SUMMER,
+                TaskItem.SEASON_AUTUMN, TaskItem.SEASON_WINTER};
+        final String[] selSeason = {existing != null && !existing.season.isEmpty()
+                ? existing.season : TaskItem.SEASON_SPRING};
+
+        if (existing != null && existing.year != null && existing.month != null && existing.day != null) {
+            dateInput.setText(String.format(Locale.US, "%04d-%02d-%02d", existing.year, existing.month, existing.day));
+        } else if (existing != null && existing.triggerAt > 0L) {
+            java.time.ZonedDateTime z = java.time.Instant.ofEpochMilli(existing.triggerAt)
+                    .atZone(java.time.ZoneId.systemDefault());
+            dateInput.setText(String.format(Locale.US, "%04d-%02d-%02d",
+                    z.getYear(), z.getMonthValue(), z.getDayOfMonth()));
+            timeInput.setText(String.format(Locale.US, "%02d:%02d:%02d",
+                    z.getHour(), z.getMinute(), z.getSecond()));
+        } else if (existing == null) {
+            java.time.ZonedDateTime z = java.time.ZonedDateTime.now().plusMinutes(5);
+            dateInput.setText(String.format(Locale.US, "%04d-%02d-%02d",
+                    z.getYear(), z.getMonthValue(), z.getDayOfMonth()));
+            timeInput.setText(String.format(Locale.US, "%02d:%02d:%02d",
+                    z.getHour(), z.getMinute(), z.getSecond()));
+        }
+        if (existing != null && existing.hour != null && timeInput.getText().length() == 0) {
+            timeInput.setText(String.format(Locale.US, "%02d:%02d:%02d",
+                    existing.hour, existing.minute == null ? 0 : existing.minute,
+                    existing.second == null ? 0 : existing.second));
+        }
+        if (existing != null && existing.intervalValue > 0) {
+            intervalValInput.setText(String.valueOf(existing.intervalValue));
+        }
+
+        LinearLayout dateTimeBox = new LinearLayout(this);
+        dateTimeBox.setOrientation(LinearLayout.VERTICAL);
+        dateTimeBox.addView(dateInput);
+        dateTimeBox.addView(timeInput, topMargin(6));
+
+        LinearLayout intervalBox = new LinearLayout(this);
+        intervalBox.setOrientation(LinearLayout.VERTICAL);
+        intervalBox.addView(intervalValInput);
+        LinearLayout unitRow = new LinearLayout(this);
+        unitRow.setOrientation(LinearLayout.HORIZONTAL);
+        TextView[] unitBtns = new TextView[unitKeys.length];
+        Runnable updateUnitBtns = () -> {
+            for (int i = 0; i < unitKeys.length; i++) {
+                boolean active = unitKeys[i].equals(selUnit[0]);
+                unitBtns[i].setTextColor(active ? Color.WHITE : TEXT_DIM);
+                unitBtns[i].setBackgroundColor(active ? GREEN_PRIMARY : BUTTON);
+            }
+        };
+        for (int i = 0; i < unitKeys.length; i++) {
+            final int idx = i;
+            TextView uv = modeSegment(unitKeys[i].substring(0, 1).toUpperCase(Locale.US));
+            uv.setOnClickListener(v -> { selUnit[0] = unitKeys[idx]; updateUnitBtns.run(); });
+            unitBtns[i] = uv;
+            unitRow.addView(uv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        updateUnitBtns.run();
+        intervalBox.addView(unitRow, topMargin(6));
+
+        LinearLayout seasonBox = new LinearLayout(this);
+        seasonBox.setOrientation(LinearLayout.HORIZONTAL);
+        TextView[] seasonBtns = new TextView[seasonKeys.length];
+        Runnable updateSeasonBtns = () -> {
+            for (int i = 0; i < seasonKeys.length; i++) {
+                boolean active = seasonKeys[i].equals(selSeason[0]);
+                seasonBtns[i].setTextColor(active ? Color.WHITE : TEXT_DIM);
+                seasonBtns[i].setBackgroundColor(active ? GREEN_PRIMARY : BUTTON);
+            }
+        };
+        for (int i = 0; i < seasonKeys.length; i++) {
+            final int idx = i;
+            TextView sv = modeSegment(seasonKeys[i]);
+            sv.setOnClickListener(v -> { selSeason[0] = seasonKeys[idx]; updateSeasonBtns.run(); });
+            seasonBtns[i] = sv;
+            seasonBox.addView(sv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        updateSeasonBtns.run();
+
+        Runnable syncModeUi = () -> {
+            for (int i = 0; i < modeKeys.length; i++) {
+                boolean active = modeKeys[i].equals(mode[0]);
+                modeBtns[i].setTextColor(active ? Color.WHITE : TEXT_DIM);
+                modeBtns[i].setBackgroundColor(active ? GREEN_PRIMARY : BUTTON);
+            }
+            boolean showDateTime = TaskItem.MODE_ONCE.equals(mode[0])
+                    || TaskItem.MODE_CALENDAR.equals(mode[0])
+                    || TaskItem.MODE_SEASON.equals(mode[0]);
+            dateTimeBox.setVisibility(showDateTime ? View.VISIBLE : View.GONE);
+            dateInput.setVisibility(TaskItem.MODE_SEASON.equals(mode[0]) ? View.GONE : View.VISIBLE);
+            intervalBox.setVisibility(TaskItem.MODE_INTERVAL.equals(mode[0]) ? View.VISIBLE : View.GONE);
+            seasonBox.setVisibility(TaskItem.MODE_SEASON.equals(mode[0]) ? View.VISIBLE : View.GONE);
+        };
+        for (int i = 0; i < modeKeys.length; i++) {
+            final int idx = i;
+            TextView mv = modeSegment(getString(modeLabels[i]));
+            mv.setOnClickListener(v -> { mode[0] = modeKeys[idx]; syncModeUi.run(); });
+            modeBtns[i] = mv;
+            modeRow.addView(mv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        syncModeUi.run();
+
+        form.addView(modeRow, topMargin(10));
+        form.addView(dateTimeBox, topMargin(8));
+        form.addView(intervalBox, topMargin(8));
+        form.addView(seasonBox, topMargin(8));
+
+        ScrollView wrap = new ScrollView(this);
+        wrap.addView(form);
+
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle(existing == null ? R.string.tasks_new_btn : R.string.tasks_edit_title)
+                .setView(wrap)
+                .setPositiveButton(R.string.action_save, null)
+                .setNeutralButton(R.string.tasks_test_alert_btn, null)
+                .setNegativeButton(existing == null ? R.string.action_cancel : R.string.action_delete, null);
+        AlertDialog ed = b.create();
+        ed.show();
+
+        Button saveBtn = ed.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (saveBtn != null) {
+            saveBtn.setOnClickListener(v -> {
+                try {
+                    org.json.JSONObject p = new org.json.JSONObject();
+                    p.put("title", titleInput.getText().toString().trim());
+                    p.put("message", msgInput.getText().toString().trim());
+                    p.put("schedule_mode", mode[0]);
+                    p.put("kind", TaskItem.MODE_NONE.equals(mode[0]) ? TaskItem.KIND_CHECKLIST : TaskItem.KIND_TIMED);
+                    p.put("enabled", true);
+                    if (TaskItem.MODE_INTERVAL.equals(mode[0])) {
+                        int iv = Integer.parseInt(intervalValInput.getText().toString().trim());
+                        p.put("interval_value", iv);
+                        p.put("interval_unit", selUnit[0]);
+                    } else if (TaskItem.MODE_SEASON.equals(mode[0])) {
+                        p.put("season", selSeason[0]);
+                        parseTimePartsInto(timeInput.getText().toString().trim(), p);
+                    } else if (TaskItem.MODE_ONCE.equals(mode[0]) || TaskItem.MODE_CALENDAR.equals(mode[0])) {
+                        String dStr = dateInput.getText().toString().trim();
+                        if (!dStr.isEmpty()) {
+                            String[] dp = dStr.split("-");
+                            if (dp.length != 3) throw BridgeException.notSent("schedule_invalid", "Use YYYY-MM-DD.");
+                            p.put("year", Integer.parseInt(dp[0]));
+                            p.put("month", Integer.parseInt(dp[1]));
+                            p.put("day", Integer.parseInt(dp[2]));
+                        }
+                        parseTimePartsInto(timeInput.getText().toString().trim(), p);
+                        p.put("trigger_at", org.json.JSONObject.NULL);
+                    }
+                    if (existing == null) {
+                        TaskStore.create(this, p, "owner");
+                    } else {
+                        p.put("id", existing.id);
+                        TaskStore.update(this, p);
+                    }
+                    TaskScheduler.reschedule(this);
+                    renderTasksSummary();
+                    if (onSaved != null) onSaved.run();
+                    ed.dismiss();
+                } catch (Exception e) {
+                    Toast.makeText(this, String.valueOf(e.getMessage()), Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+        Button testBtn = ed.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if (testBtn != null) {
+            testBtn.setOnClickListener(v -> {
+                TaskItem preview = existing != null ? existing.copy() : new TaskItem();
+                preview.id = existing != null ? existing.id : "t_preview";
+                String t = titleInput.getText().toString().trim();
+                preview.title = t.isEmpty() ? getString(R.string.settings_tasks_title) : t;
+                preview.message = msgInput.getText().toString().trim();
+                TaskScheduler.postNotification(this, preview);
+                Toast.makeText(this, R.string.tasks_test_sent, Toast.LENGTH_SHORT).show();
+            });
+        }
+        Button negBtn = ed.getButton(AlertDialog.BUTTON_NEGATIVE);
+        if (negBtn != null && existing != null) {
+            negBtn.setTextColor(RED);
+            negBtn.setOnClickListener(v -> askDanger(new AlertDialog.Builder(this)
+                    .setTitle(R.string.tasks_delete_title)
+                    .setMessage(existing.title)
+                    .setNegativeButton(R.string.action_cancel, null)
+                    .setPositiveButton(R.string.action_delete, (d, w) -> {
+                        try {
+                            TaskStore.delete(this, existing.id);
+                            TaskScheduler.cancelNotification(this, existing.id);
+                            TaskScheduler.reschedule(this);
+                            renderTasksSummary();
+                            if (onSaved != null) onSaved.run();
+                        } catch (Exception ignored) {
+                        }
+                        ed.dismiss();
+                    })));
+        }
+    }
+
+    private static void parseTimePartsInto(String s, org.json.JSONObject p) throws BridgeException, org.json.JSONException {
+        if (s == null || s.isEmpty()) return;
+        String[] parts = s.split(":");
+        if (parts.length < 2 || parts.length > 3) {
+            throw BridgeException.notSent("schedule_invalid", "Use HH:MM or HH:MM:SS.");
+        }
+        p.put("hour", Integer.parseInt(parts[0]));
+        p.put("minute", Integer.parseInt(parts[1]));
+        p.put("second", parts.length == 3 ? Integer.parseInt(parts[2]) : 0);
+    }
+
+    private void handleOpenTasksIntent(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_OPEN_TASKS, false)) return;
+        intent.removeExtra(EXTRA_OPEN_TASKS);
+        selectTab(TAB_SETTINGS);
+        showTasks();
+    }
+
     // ---- Scripts ------------------------------------------------------------
 
 
@@ -2790,6 +3260,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         handleIncomingIntent(intent);
+        handleOpenTasksIntent(intent);
     }
 
     /**

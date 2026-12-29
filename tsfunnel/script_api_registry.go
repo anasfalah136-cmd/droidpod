@@ -26,7 +26,7 @@ var operations = []operation{
 	{"phone", "find", "find", false, "text", "(selector: string | $, options?: $): {matches: readonly FoundNode[], count: number, truncated?: boolean, package: string}", "Up to 50 matching nodes by default. Use index to choose by reading order.", `return phone.find("Send")`},
 	{"phone", "readText", "read_text", false, "text", "(target: number | string | $, options?: $): {text: string, truncated: boolean}", "Read one current node ID or the first best selector match (index is zero-based). A tree ID includes folded labels. Select a child directly for its own text. take selects text, desc or hint. max_text_len counts Unicode code points.", `return phone.readText({res_id:"body"}, {max_text_len:4000})`},
 	{"phone", "readField", "", false, "", "(selector: string | FindOptions, options?: {take?: 'text'|'desc'|'hint'|'res_id'|'class', regex?:string, flags?:string, index?:number}): string | null", "First match, text then desc. Throws no_match for missing node. Regex returns first group or null on mismatch.", `return phone.readField("Total")`},
-	{"phone", "click", "click", true, "text", "(selector: string | number | $, options?: $): Action", "Choose one selector, node_id or x/y pair. Use screenshot_id with coord_space 'screenshot' for image pixels. For a single x/y tap, raw:true skips the covering window check and may tap another app. Never retry automatically with raw:true.", `return phone.click({text:"Send"})`},
+	{"phone", "click", "click", true, "text", "(selector: string | number | $, options?: $): Action", "Choose one selector, node_id or x/y pair. Use screenshot_id with coord_space 'screenshot' for image pixels. Set confirm:true (and optional confirm_bounds) to show the owner's floating Approve/Cancel overlay around the target or region before clicking; DroidPod never guesses from button text. For a single x/y tap, raw:true skips the covering window check and may tap another app. Never retry automatically with raw:true.", `return phone.click({text:"Send"})`},
 	{"phone", "type", "type", true, "text", "(text: string | $, options?: $): Action & {value_matches?: boolean | null}", "Replace the focused field by default. Nest selectors under target. Verify before repeating append or submit.", `return phone.type("Hello",{target:{hint:"Note"}})`},
 	{"phone", "scroll", "scroll", true, "direction", "(direction?: $['direction'] | $, options?: $): Action & {found?: boolean, match?: PhoneNode}", "Down by default. Use until_text or a coordinate swipe, separately. Catch reached_end to stop scrolling.", `return phone.scroll("down",{until_text:"Network"})`},
 	{"phone", "drag", "drag", true, "", "(options: $): Action", "Supply from/to selectors, node IDs or coordinates. Default hold 500 ms.", `return phone.drag({from:"Item",to:"Folder"})`},
@@ -36,10 +36,14 @@ var operations = []operation{
 	{"phone", "globalAction", "global_action", true, "action", "(action: $['action'] | $, options?: Partial<$>): Action", "System action. Wake never enters credentials.", `phone.globalAction("back")`},
 	{"phone", "openApp", "open_app", true, "app", "(app: string | $, options?: Partial<$>): Action & {launched?: boolean}", "Name or package. With Accessibility, launched reports foreground before settling (default wait 8000 ms). Check the final screen.", `return phone.openApp("Notes")`},
 	{"phone", "openUrl", "open_url", true, "url", "(url: string | $, options?: Partial<$>): Action & {launched?: boolean}", "Installed Android handler. HTTP(S) by default. With Accessibility, wait_package adds launched after settling. Own host refused.", `phone.openUrl("https://example.org")`},
-	{"phone", "apps", "list_apps", false, "query", "(query?: string | $): {count:number, apps: readonly {package:string, name:string}[]}", "List installed apps, optionally filter by name or package.", `return phone.apps("Notes")`},
-	{"phone", "notifications", "get_notifications", false, "", "(options?: $): {count:number, notifications: readonly {package:string, title?:string, text:string, room?:string, posted_at:number, active:boolean, replyable:boolean, reply_key?:string, actions?: readonly {title:string, index:number, action_key:string}[]}[]}", "Default 30. Protected apps are withheld. Active notifications may offer single-use buttons in actions.", "return phone.notifications({only_replyable:true})"},
+	{"phone", "apps", "list_apps", false, "query", "(query?: string | $, options?: Partial<$>): {count:number, apps: readonly AppInfo[]}", "List installed apps (launcher by default, or set all:true / include_system:true / include_non_launcher:true / include_details:true), optionally filtered by name or package.", `return phone.apps("Notes")`},
+	{"phone", "notifications", "get_notifications", false, "", "(options?: $): {count:number, notifications: readonly NotificationItem[]}", "Up to 500 recent notifications (default 30). Protected apps are withheld. Active notifications may offer single-use buttons in actions.", "return phone.notifications({only_replyable:true})"},
 	{"phone", "notificationAction", "notification_action", true, "", "(options: $): Action & {duplicate_operation?: boolean}", "Verify the app, message and button before sending its single-use action_key. Requires an unlocked screen and Accessibility. Sent confirms dispatch only. After unknown, verify before any new action. A missing key does not establish failure.", `return phone.notificationAction({action_key:"button-key"})`},
 	{"phone", "replyNotification", "reply_notification", true, "", "(options: $): Action", "Reuse a unique operation_id only for the same reply. Refresh reply_key on notification_changed.", `return phone.replyNotification({reply_key:"key",message:"OK",operation_id:"reply-1"})`},
+	{"phone", "dismissNotification", "dismiss_notification", true, "", "(options: $): Action & {dismissed?:boolean, notification_key?:string, package?:string, dismissed_count?:number, skipped_ongoing?:number}", "Dismiss one clearable active notification by notification_key, or dismiss all clearable notifications with all:true (protected apps skipped).", `return phone.dismissNotification({all:true})`},
+	{"phone", "tasks", "tasks", true, "", "(options: $): Action & {count?:number, tasks?: readonly ScheduledTask[], task?: ScheduledTask, deleted?:boolean}", "Full access to list, get, create, update, check, or delete scheduled reminders and checklist tasks (trigger at epoch/ISO, calendar second/minute/hour/day/month/year/day_of_week, repeating interval, or season).", `return phone.tasks({action:"list"})`},
+	{"phone", "deviceInfo", "device_info", false, "package", "(pkg?: string | $, options?: Partial<$>): Record<string, unknown>", "Read battery, audio, display, storage, memory, network, power, time/season and system telemetry, plus optional app metadata for package.", "return phone.deviceInfo()"},
+	{"phone", "deviceControl", "device_control", true, "", "(options: $): Action & {stream?:string, volume?:number, max?:number, ringer_mode?:string, muted?:boolean, panel?:string}", "Control device volume, mute/unmute, ringer mode, or open a system settings panel.", `return phone.deviceControl({action:"set_volume",stream:"music",percent:50})`},
 	{"phone", "clipboard", "clipboard", true, "action", "(action: 'read' | 'write' | $, options?: Partial<$>): Action & {text?:string}", "Only on request. Read briefly takes focus and refuses sensitive clips. Write replaces text without taking focus. Only write is allowed on DroidPod's main screen. Both are blocked over a protected app or the private browser.", `return phone.clipboard("write", {text:"Hello"})`},
 	{"phone", "sleep", "", false, "", "(ms: number): void", "0–5000 ms. Prefer wait.", "phone.sleep(100)"},
 	{"phone", "log", "", false, "", "(...values: unknown[]): void", "Up to 200 lines or 16 KiB in the result.", `phone.log("step")`},
@@ -81,6 +85,22 @@ interface Screen {
  windows:readonly {type:string; package?:string; title?:string; bounds:readonly number[]; active?:boolean}[]
 }
 interface CompactScreen extends Omit<Screen,"nodes"> { format:"compact"; tree:string }
+interface AppInfo {
+ package:string; name:string; system?:boolean; enabled?:boolean; launchable?:boolean
+ version_name?:string; version_code?:number; target_sdk?:number; first_install_time?:number; last_update_time?:number
+}
+interface NotificationItem {
+ notification_key:string; package:string; title?:string; text:string; big_text?:string; sub_text?:string; summary_text?:string; info_text?:string
+ room?:string; category?:string; channel_id?:string; group?:string; posted_at:number; active:boolean; ongoing?:boolean; clearable?:boolean
+ text_lines?:readonly string[]; messages?:readonly {sender?:string; text:string; time?:number}[]
+ replyable:boolean; reply_key?:string; actions?: readonly {title:string, index:number, action_key:string}[]
+}
+interface ScheduledTask {
+ id:string; title:string; message:string; kind:"timed"|"checklist"; schedule_mode:"none"|"once"|"interval"|"calendar"|"season"
+ trigger_at?:number; year?:number; month?:number; day?:number; hour?:number; minute?:number; second?:number; day_of_week?:number
+ interval_value?:number; interval_unit?:string; season?:string; checked:boolean; checked_at?:number; enabled:boolean
+ next_trigger_at?:number; last_triggered_at?:number; trigger_count:number; created_at:number; updated_at:number; created_by?:string
+}
 interface Action { outcome:"sent"|"not_sent"|"unknown"; screen?: CompactScreen; window_changed?:boolean; app_changed?:boolean; [key:string]:unknown }
 `
 const browserTypes = `  type PageLabel = ` + "`" + `p${number}` + "`" + `

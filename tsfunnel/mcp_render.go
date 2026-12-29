@@ -70,6 +70,9 @@ var errorHints = map[string]string{
 	"screenshot_consent":             "On Android 10 and older, screenshots need the user's consent in the DroidPod app. Ask the user to open DroidPod on the phone and tap Enable screenshots, then retry. While that consent dialog is showing, remote reads and inputs are refused (protected_ui) until the user answers it.",
 	"invalid_args":                   "Check help for method options or tools/list for tool arguments.",
 	"wait_timeout":                   "The condition did not hold within timeout_ms. Check the screen or screen_summary for dialogs or an unexpected screen.",
+	"scheduler_task_not_found":       "Call tasks with action \"list\" to see existing task IDs.",
+	"schedule_invalid":               "Check schedule_mode fields: trigger_at or year/month/day for once, interval_value + interval_unit for interval, calendar fields, or season.",
+	"device_control_failed":          "The device could not apply that control (for example due to Do Not Disturb policy or unavailable audio service).",
 }
 
 // hiddenProtectedNote explains rows that are missing from a tree: content of a

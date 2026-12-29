@@ -312,7 +312,7 @@ func (a *App) handleRPC(ctx context.Context, msg map[string]any) (answer map[str
 			return a.toolScripts(ctx, id, args, caller)
 		case "status":
 			return a.statusTool(ctx, id, caller)
-		case "files", "update", "termux":
+		case "files", "update", "termux", "tasks":
 		default:
 			target := optString(args, "target")
 			if target == "browser" {

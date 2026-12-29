@@ -162,6 +162,11 @@ final class ActivityLog {
                 if ("save".equals(e.detail)) return ctx.getString(R.string.activity_tool_save_script);
                 if ("delete".equals(e.detail)) return ctx.getString(R.string.activity_tool_delete_script);
                 return ctx.getString(R.string.activity_tool_read_scripts);
+            case "tasks":
+                if ("list".equals(e.detail) || "get".equals(e.detail)) {
+                    return ctx.getString(R.string.activity_tool_tasks_read);
+                }
+                return ctx.getString(R.string.activity_tool_tasks);
             default:
                 return ctx.getString(R.string.activity_tool_unknown);
         }

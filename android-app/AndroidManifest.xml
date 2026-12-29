@@ -183,6 +183,10 @@
             android:name=".UpdateReceiver"
             android:exported="false" />
 
+        <receiver
+            android:name=".TaskAlarmReceiver"
+            android:exported="false" />
+
         <service
             android:name=".PhoneAccessibilityService"
             android:exported="true"

@@ -527,21 +527,28 @@
     <string name="termux_setup_btn">Copy setup</string>
     <string name="termux_setup_label">Termux setup command</string>
     <!-- Critical action confirmation -->
-    <string name="critical_confirm_title_payment">Payment action</string>
-    <string name="critical_confirm_title_transfer">Transfer action</string>
-    <string name="critical_confirm_title_destructive">Critical action</string>
+    <string name="critical_confirm_title">Confirm action</string>
     <string name="critical_confirm_approve">Approve</string>
     <string name="critical_confirm_auto_approve_in">Auto-approves in %1$d s unless cancelled</string>
     <string name="critical_confirm_auto_cancel_in">Auto-cancels in %1$d s unless approved</string>
     <string name="settings_critical_confirm_title">Critical action guard</string>
     <string name="critical_confirm_enabled_title">Confirm critical actions</string>
-    <string name="critical_confirm_enabled_desc">Highlights payments, transfers and destructive buttons on screen with a soft chime and a floating Approve / Cancel prompt.</string>
+    <string name="critical_confirm_enabled_desc">When an agent asks to confirm a click, highlights the target or chosen area on screen with a soft chime and a floating Approve / Cancel prompt.</string>
     <string name="critical_confirm_default_label">When countdown ends</string>
     <string name="critical_confirm_default_approve">Auto-approve</string>
     <string name="critical_confirm_default_cancel">Auto-cancel</string>
     <string name="critical_confirm_wait_title">Wait time</string>
     <string name="critical_confirm_wait_desc">Seconds before the default choice applies (3–30 s).</string>
     <string name="critical_confirm_wait_value">%1$ds</string>
+    <string name="critical_confirm_preview_title">Preview prompt</string>
+    <string name="critical_confirm_preview_desc">Shows a live sample around this button using your timer and default choice.</string>
+    <string name="critical_confirm_preview_btn">Preview</string>
+    <string name="critical_confirm_preview_running">Preview is open on screen…</string>
+    <string name="critical_confirm_preview_needs_a11y">Turn on Accessibility first to preview the floating prompt.</string>
+    <string name="critical_confirm_preview_approved">Last preview: Approved.</string>
+    <string name="critical_confirm_preview_auto_approved">Last preview: Auto-approved when timer ended.</string>
+    <string name="critical_confirm_preview_cancelled">Last preview: Cancelled.</string>
+    <string name="critical_confirm_preview_auto_cancelled">Last preview: Auto-cancelled when timer ended.</string>
     <!-- Share Inbox -->
     <string name="share_inbox_label">DroidPod Inbox</string>
     <string name="share_inbox_title">Add to DroidPod Inbox</string>
@@ -717,4 +724,38 @@
     <string name="licenses_desc">The browser runs on Cefrium (LGPL-3.0-or-later), which includes CEF and Chromium (BSD-3-Clause).</string>
     <string name="activity_tool_help">Looked up how to use the tools</string>
     <string name="activity_tool_request_control">Asked you to take control</string>
+    <string name="activity_tool_tasks">Updated scheduled tasks</string>
+    <string name="activity_tool_tasks_read">Viewed scheduled tasks</string>
+
+    <!-- Task Scheduler -->
+    <string name="channel_tasks_name">Task notifications</string>
+    <string name="channel_tasks_desc">Reminders and scheduled alerts created in DroidPod</string>
+    <string name="settings_tasks_title">Task scheduler</string>
+    <string name="settings_tasks_desc">Scheduled reminders with notifications and checklist tasks created by you or paired AI clients.</string>
+    <string name="tasks_empty">No tasks yet</string>
+    <string name="tasks_manage_btn">Manage</string>
+    <string name="tasks_list_label">Tasks</string>
+    <string name="tasks_summary_counts">%1$d scheduled · %2$d checklist · %3$d done</string>
+    <string name="tasks_filter_all">All</string>
+    <string name="tasks_filter_scheduled">Scheduled</string>
+    <string name="tasks_filter_checklist">Checklist</string>
+    <string name="tasks_filter_done">Done</string>
+    <string name="tasks_new_btn">New task</string>
+    <string name="tasks_clear_done_btn">Delete completed</string>
+    <string name="tasks_field_title">Title</string>
+    <string name="tasks_field_message">Notification message</string>
+    <string name="tasks_type_checklist">Checklist</string>
+    <string name="tasks_mode_once">Once</string>
+    <string name="tasks_mode_interval">Interval</string>
+    <string name="tasks_mode_calendar">Calendar</string>
+    <string name="tasks_mode_season">Season</string>
+    <string name="tasks_mode_interval_fmt">Every %1$d %2$s</string>
+    <string name="tasks_mode_season_fmt">Season: %1$s</string>
+    <string name="tasks_status_done">Done</string>
+    <string name="tasks_status_inactive">Inactive</string>
+    <string name="tasks_action_done">Done</string>
+    <string name="tasks_edit_title">Edit task</string>
+    <string name="tasks_test_alert_btn">Test alert</string>
+    <string name="tasks_test_sent">Test notification sent</string>
+    <string name="tasks_delete_title">Delete task?</string>
 </resources>

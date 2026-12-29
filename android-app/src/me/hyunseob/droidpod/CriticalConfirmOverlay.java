@@ -34,8 +34,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * In-place, non-blocking confirmation overlay shown right over a target UI
- * control before executing a very important action (payment, transfer,
- * permanent deletion).
+ * control or caller-specified region when an agent explicitly asks the owner
+ * to confirm a click.
  *
  * <p>Uses two lightweight {@code TYPE_ACCESSIBILITY_OVERLAY} windows:
  * <ul>
@@ -64,6 +64,10 @@ final class CriticalConfirmOverlay {
         CANCELLED,
         AUTO_CANCELLED,
         INTERRUPTED
+    }
+
+    interface PreviewListener {
+        void onDone(Outcome outcome);
     }
 
     private static final class ActiveRequest {
@@ -115,12 +119,38 @@ final class CriticalConfirmOverlay {
      * owner responds or the countdown finishes.
      */
     Outcome confirm(
-            CriticalActionDetector.Category category,
             Rect targetBounds,
             int pointerX,
             int pointerY,
             int timeoutSeconds,
             boolean defaultApprove) {
+        return runConfirm(targetBounds, pointerX, pointerY, timeoutSeconds, defaultApprove, false);
+    }
+
+    /** Runs a live non-destructive preview on a daemon thread using the real overlay and chime. */
+    void previewAsync(
+            Rect targetBounds,
+            int pointerX,
+            int pointerY,
+            int timeoutSeconds,
+            boolean defaultApprove,
+            PreviewListener listener) {
+        Rect boundsCopy = targetBounds != null ? new Rect(targetBounds) : null;
+        Thread t = new Thread(() -> {
+            Outcome outcome = runConfirm(boundsCopy, pointerX, pointerY, timeoutSeconds, defaultApprove, true);
+            if (listener != null) listener.onDone(outcome);
+        }, "droidpod-confirm-preview");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private Outcome runConfirm(
+            Rect targetBounds,
+            int pointerX,
+            int pointerY,
+            int timeoutSeconds,
+            boolean defaultApprove,
+            boolean previewMode) {
         cancelActive();
 
         int safeSeconds = Prefs.clampCriticalConfirmSeconds(timeoutSeconds);
@@ -135,15 +165,15 @@ final class CriticalConfirmOverlay {
         int screenW = service.getResources().getDisplayMetrics().widthPixels;
         int screenH = service.getResources().getDisplayMetrics().heightPixels;
 
-        main.post(() -> showOnMain(req, category, boundsCopy, pointerX, pointerY,
+        main.post(() -> showOnMain(req, boundsCopy, pointerX, pointerY,
                 screenW, screenH, safeSeconds, timeoutMs, defaultApprove));
         playSoftChimeAsync(service);
 
         try {
             while (!req.done.get()) {
-                if (Prefs.isPaused(service)
+                if (!previewMode && (Prefs.isPaused(service)
                         || InputPauseGuard.blocked(service)
-                        || !service.isReadyForConfirmOverlay()) {
+                        || !service.isReadyForConfirmOverlay())) {
                     req.resolve(Outcome.INTERRUPTED);
                     break;
                 }
@@ -158,13 +188,15 @@ final class CriticalConfirmOverlay {
             Thread.currentThread().interrupt();
             req.resolve(Outcome.INTERRUPTED);
         } finally {
-            if (currentRequest == req) currentRequest = null;
-            dismiss();
+            if (currentRequest == req) {
+                currentRequest = null;
+                dismiss();
+            }
         }
 
         Outcome result = req.outcome.get();
         if (result == null) result = Outcome.INTERRUPTED;
-        Log.i(TAG, "critical_confirm category=" + category.name()
+        Log.i(TAG, (previewMode ? "critical_confirm_preview" : "critical_confirm")
                 + " default_approve=" + defaultApprove
                 + " wait_s=" + safeSeconds
                 + " result=" + result.name());
@@ -183,7 +215,6 @@ final class CriticalConfirmOverlay {
 
     private void showOnMain(
             ActiveRequest req,
-            CriticalActionDetector.Category category,
             Rect targetBounds,
             int pointerX,
             int pointerY,
@@ -215,7 +246,7 @@ final class CriticalConfirmOverlay {
         hlp.setTitle(WINDOW_TITLE);
 
         // 2) Compact floating Approve / Cancel pill positioned away from target.
-        CardBundle card = buildCard(req, category, timeoutSeconds, timeoutMs, defaultApprove, accentColor);
+        CardBundle card = buildCard(req, timeoutSeconds, timeoutMs, defaultApprove, accentColor);
         int cardWidthPx = Math.min(dp(320), Math.max(dp(240), screenW - dp(32)));
         int estimatedCardH = dp(126);
         int anchorY = computeCardTopY(targetBounds, pointerY, screenH, estimatedCardH);
@@ -299,7 +330,6 @@ final class CriticalConfirmOverlay {
 
     private CardBundle buildCard(
             ActiveRequest req,
-            CriticalActionDetector.Category category,
             int timeoutSeconds,
             long timeoutMs,
             boolean defaultApprove,
@@ -329,7 +359,7 @@ final class CriticalConfirmOverlay {
         header.addView(dot, dlp);
 
         TextView title = new TextView(service);
-        title.setText(categoryTitleRes(category));
+        title.setText(R.string.critical_confirm_title);
         title.setTextColor(0xFFF1F3F5);
         title.setTextSize(14f);
         title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -448,18 +478,6 @@ final class CriticalConfirmOverlay {
         bg.setStroke(dp(1), strokeColor);
         b.setBackground(bg);
         return b;
-    }
-
-    private int categoryTitleRes(CriticalActionDetector.Category category) {
-        switch (category) {
-            case PAYMENT:
-                return R.string.critical_confirm_title_payment;
-            case TRANSFER:
-                return R.string.critical_confirm_title_transfer;
-            case DESTRUCTIVE:
-            default:
-                return R.string.critical_confirm_title_destructive;
-        }
     }
 
     private int dp(int v) {

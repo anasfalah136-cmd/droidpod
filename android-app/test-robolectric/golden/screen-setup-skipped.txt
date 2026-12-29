@@ -229,11 +229,19 @@ ScrollView
               Text "tidy" color=#FFF1F3F5 size=14
               Text "Runs: 0" color=#FF9AA4B0 size=12 top=2
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          Text "Task scheduler" color=#FFF1F3F5 size=16
+          Text "Scheduled reminders with notifications and checklist tasks created by you or paired AI clients." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=14
+            LinearLayout
+              Text "Tasks" color=#FFF1F3F5 size=14
+              Text "No tasks yet" color=#FF9AA4B0 size=12 top=2
+            Button "Manage" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           Text "Critical action guard" color=#FFF1F3F5 size=16
           LinearLayout top=14
             LinearLayout
               Text "Confirm critical actions" color=#FFF1F3F5 size=14
-              Text "Highlights payments, transfers and destructive buttons on screen with a soft chime and a floating Approve / Cancel prompt." color=#FF9AA4B0 size=12 top=2
+              Text "When an agent asks to confirm a click, highlights the target or chosen area on screen with a soft chime and a floating Approve / Cancel prompt." color=#FF9AA4B0 size=12 top=2
             Switch "" color=#FFFFFFFF size=14 on desc="Confirm critical actions"
           View bg=#FF2A3038 top=14
           Text "When countdown ends" color=#FF9AA4B0 size=13 top=14
@@ -249,6 +257,12 @@ ScrollView
               Button "−" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
               Text "10s" color=#FFF1F3F5 size=14
               Button "+" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          View bg=#FF2A3038 top=14
+          LinearLayout top=14
+            LinearLayout
+              Text "Preview prompt" color=#FFF1F3F5 size=14
+              Text "Shows a live sample around this button using your timer and default choice." color=#FF9AA4B0 size=12 top=2
+            Button "Preview" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           Text "Termux" color=#FFF1F3F5 size=16
           LinearLayout top=14
@@ -455,6 +469,14 @@ ScrollView
 -             LinearLayout desc="tidy. Runs: 0" pad=12,10,12,10 tappable
 -               Text "tidy" color=#FFF1F3F5 size=14
 -               Text "Runs: 0" color=#FF9AA4B0 size=12 top=2
+-         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+-           Text "Task scheduler" color=#FFF1F3F5 size=16
+-           Text "Scheduled reminders with notifications and checklist tasks created by you or paired AI clients." color=#FF9AA4B0 size=12 top=4
+-           LinearLayout top=14
+-             LinearLayout
+-               Text "Tasks" color=#FFF1F3F5 size=14
+-               Text "No tasks yet" color=#FF9AA4B0 size=12 top=2
+-             Button "Manage" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
 +             Text "MCP URL" color=#FF9AA4B0 size=13
 +             Text "Copy" color=#FF6CB6FF size=13 pad=10,8,10,8 tappable
 +             Text "Share" color=#FF6CB6FF size=13 pad=10,8,2,8 tappable
@@ -467,20 +489,18 @@ ScrollView
   ...
           LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
 -           Text "Critical action guard" color=#FFF1F3F5 size=16
-+           Text "Access & Protection" color=#FFF1F3F5 size=16
-  ...
-              LinearLayout
+-           LinearLayout top=14
+-             LinearLayout
 -               Text "Confirm critical actions" color=#FFF1F3F5 size=14
--               Text "Highlights payments, transfers and destructive buttons on screen with a soft chime and a floating Approve / Cancel prompt." color=#FF9AA4B0 size=12 top=2
+-               Text "When an agent asks to confirm a click, highlights the target or chosen area on screen with a soft chime and a floating Approve / Cancel prompt." color=#FF9AA4B0 size=12 top=2
 -             Switch "" color=#FFFFFFFF size=14 on desc="Confirm critical actions"
 -           View bg=#FF2A3038 top=14
 -           Text "When countdown ends" color=#FF9AA4B0 size=13 top=14
 -           LinearLayout bg=#FF141619 stroke=#FF2A3038/1 pad=3,3,3,3 top=8
 -             Text "Auto-approve" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=10,10,10,10 tappable
 -             Text "Auto-cancel" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=10,10,10,10 tappable
-+               Text "Connected clients" color=#FFF1F3F5 size=14
-+               Text "Checking…" color=#FF9AA4B0 size=13 top=2
-+             Button "Revoke All" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 disabled alpha=0.4 tappable
+-           View bg=#FF2A3038 top=14
++           Text "Access & Protection" color=#FFF1F3F5 size=16
   ...
               LinearLayout
 -               Text "Wait time" color=#FFF1F3F5 size=14
@@ -489,6 +509,14 @@ ScrollView
 -               Button "−" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
 -               Text "10s" color=#FFF1F3F5 size=14
 -               Button "+" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
++               Text "Connected clients" color=#FFF1F3F5 size=14
++               Text "Checking…" color=#FF9AA4B0 size=13 top=2
++             Button "Revoke All" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 disabled alpha=0.4 tappable
+  ...
+              LinearLayout
+-               Text "Preview prompt" color=#FFF1F3F5 size=14
+-               Text "Shows a live sample around this button using your timer and default choice." color=#FF9AA4B0 size=12 top=2
+-             Button "Preview" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
 -         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
 -           Text "Termux" color=#FFF1F3F5 size=16
 -           LinearLayout top=14

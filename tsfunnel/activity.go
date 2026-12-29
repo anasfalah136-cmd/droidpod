@@ -75,7 +75,7 @@ const activityTempFull = "temp_full"
 // activityDetails lists the kinds of entries and, for each, the details it
 // may carry.
 var activityDetails = map[string][]string{
-	activityCall:            {"list", "get", "save", "delete", "copy", "write", "upload", "download"}, // scripts / files actions
+	activityCall:            {"list", "get", "save", "delete", "copy", "write", "upload", "download", "create", "update", "check"}, // scripts / files / tasks actions
 	activityPaired:          {"read", "control"},
 	activityPairingFailed:   nil,
 	activityPairingLocked:   nil,
@@ -169,7 +169,7 @@ var activityCodes = func() map[string]bool {
 		"script_save_failed", "set_text_failed", "stale_input", "stale_node", "stale_screenshot", "storage_error", "storage_permission_required", "unknown_action", "unknown_selection", "unknown_tool",
 		"unsupported", "update_agents_off", "update_cancelled", "update_check_failed", "update_not_official",
 		"update_permission_missing", "update_running", "cancelled_by_owner", "termux_failed", "termux_not_installed", "termux_permission_missing",
-		"termux_timeout", "wait_timeout", "wake_failed", activityOtherCode,
+		"termux_timeout", "wait_timeout", "wake_failed", "scheduler_task_not_found", "schedule_invalid", "device_control_failed", activityOtherCode,
 	} {
 		m[c] = true
 	}
@@ -211,7 +211,8 @@ func (e activityEntry) quiet() bool {
 	if e.Kind != activityCall {
 		return e.Kind == activityPairingFailed || e.Kind == activityPairingLocked
 	}
-	if e.Tool == "files" && (e.Detail == "list" || e.Detail == "get" || e.Detail == "download") {
+	if (e.Tool == "files" && (e.Detail == "list" || e.Detail == "get" || e.Detail == "download")) ||
+		(e.Tool == "tasks" && (e.Detail == "list" || e.Detail == "get")) {
 		return true
 	}
 	switch e.Result {
@@ -219,7 +220,7 @@ func (e activityEntry) quiet() bool {
 		return true
 	case activityOK:
 		// A call that sent input ends as one of the outcomes below.
-		return e.Detail != "save" && e.Detail != "delete"
+		return e.Detail != "save" && e.Detail != "delete" && e.Detail != "create" && e.Detail != "update" && e.Detail != "check"
 	}
 	return false
 }
@@ -684,7 +685,7 @@ func (a *App) startCall(ctx context.Context, name string, args map[string]any) (
 		if _, known := toolActions[name]; !known && e.ErrorCode != "legacy_tool" {
 			e.ErrorCode = "unknown_tool"
 		}
-		if name == "scripts" || name == "files" {
+		if name == "scripts" || name == "files" || name == "tasks" {
 			e.Detail = optString(args, "action")
 		}
 		a.activity.add(e)

@@ -58,6 +58,14 @@
     "termux": [
       {"command":"echo ok"},
       {"command":"pkg list-installed","workdir":"/data/data/com.termux/files/home","background":true,"timeout_ms":20000}
+    ],
+    "tasks": [
+      {"action":"list","kind":"timed","season":"spring","checked":false,"enabled":true,"query":"med"},
+      {"action":"get","id":"t_12345678"},
+      {"action":"create","kind":"timed","title":"Hydrate","message":"Drink water","schedule_mode":"interval","interval_value":30,"interval_unit":"minutes","enabled":true,"checked":false},
+      {"action":"update","id":"t_12345678","schedule_mode":"calendar","year":2026,"month":6,"day":15,"hour":9,"minute":30,"second":0,"day_of_week":1,"trigger_at":"2026-06-15T09:30:00Z"},
+      {"action":"check","id":"t_12345678","checked":true},
+      {"action":"delete","id":"t_12345678"}
     ]
   },
   "invalid": [
@@ -91,6 +99,12 @@
     {"name":"files","args":{"action":"write","filename":"test.txt","destination":"downloads","mime_type":"text/plain","data_base64":"YWJj"}},
     {"name":"files","args":{"action":"list","encoding":"metadata"}},
     {"name":"termux","args":{}},
-    {"name":"termux","args":{"command":"   "}}
+    {"name":"termux","args":{"command":"   "}},
+    {"name":"tasks","args":{}},
+    {"name":"tasks","args":{"action":"get"}},
+    {"name":"tasks","args":{"action":"create"}},
+    {"name":"tasks","args":{"action":"update"}},
+    {"name":"tasks","args":{"action":"check"}},
+    {"name":"tasks","args":{"action":"delete"}}
   ]
 }

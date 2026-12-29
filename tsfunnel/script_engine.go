@@ -991,7 +991,7 @@ func (s *scriptRun) phoneBinding(o operation) func(goja.FunctionCall) goja.Value
 		if name == "back" {
 			maxArgs = 0
 		}
-		if o.key != "" && name != "apps" {
+		if o.key != "" {
 			maxArgs = 2
 		}
 		if len(c.Arguments) > maxArgs {
@@ -1328,7 +1328,7 @@ func (a *App) needsPhoneScreen(action string) bool {
 	switch action {
 	case "reply_notification":
 		return !a.backgroundReplies
-	case "list_apps", "get_notifications":
+	case "list_apps", "get_notifications", "dismiss_notification", "tasks", "device_info", "device_control":
 		return false
 	}
 	return !strings.HasPrefix(action, "browser_")

@@ -10,6 +10,7 @@ release | release | no | none
 files | files | yes | none
 update | update | yes | control
 termux | termux | yes | control
+tasks | tasks | yes | none
 # Internal phone methods used by run. These rows also check the Android overlay and input sets.
 phone.read | get_tree | no | read
 phone.readText | read_text | no | read
@@ -30,4 +31,8 @@ phone.openUrl | open_url | yes | control
 phone.notificationAction | notification_action | yes | control
 # Android 9–11 also require a lease for replies because the PendingIntent type is unavailable.
 phone.replyNotification | reply_notification | yes | none
+phone.dismissNotification | dismiss_notification | yes | none
+phone.tasks | tasks | yes | none
+phone.deviceInfo | device_info | no | none
+phone.deviceControl | device_control | yes | none
 phone.readList | read_list | yes | control
