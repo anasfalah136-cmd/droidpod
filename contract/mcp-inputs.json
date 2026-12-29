@@ -54,6 +54,10 @@
     ],
     "update": [
       {}
+    ],
+    "termux": [
+      {"command":"echo ok"},
+      {"command":"pkg list-installed","workdir":"/data/data/com.termux/files/home","background":true,"timeout_ms":20000}
     ]
   },
   "invalid": [
@@ -85,6 +89,8 @@
     {"name":"scripts","args":{"action":"delete"}},
     {"name":"scripts","args":{"action":"list","code":null}},
     {"name":"files","args":{"action":"write","filename":"test.txt","destination":"downloads","mime_type":"text/plain","data_base64":"YWJj"}},
-    {"name":"files","args":{"action":"list","encoding":"metadata"}}
+    {"name":"files","args":{"action":"list","encoding":"metadata"}},
+    {"name":"termux","args":{}},
+    {"name":"termux","args":{"command":"   "}}
   ]
 }

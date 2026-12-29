@@ -116,6 +116,7 @@ public class MainActivity extends Activity {
 
     private static final int REQ_NOTIFICATIONS = 1001;
     private static final int REQ_LEGACY_SCREENSHOT = 1002;
+    private static final int REQ_TERMUX_PERMISSION = 1003;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int refreshTick;
@@ -238,6 +239,10 @@ public class MainActivity extends Activity {
     private View updatePermissionRow;
     /** Says why Android's "install unknown apps" screen comes next. */
     private AlertDialog updatePermissionDialog;
+    private Switch termuxSwitch;
+    private boolean syncingTermux;
+    private TextView termuxStatus;
+    private View termuxPermissionRow;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -922,6 +927,7 @@ public class MainActivity extends Activity {
 
         container.addView(buildBrowserCard(), topMargin(14));
         container.addView(buildScriptsCard(), topMargin(14));
+        container.addView(buildTermuxCard(), topMargin(14));
         container.addView(buildUpdatesCard(), topMargin(14));
 
         // 3) System Checks Card (collapsible)
@@ -994,6 +1000,34 @@ public class MainActivity extends Activity {
         addDivider(card, 14);
         card.addView(switchRow(R.string.update_agents_title, R.string.update_agents_desc,
                 Prefs.agentUpdatesEnabled(this), on -> Prefs.setAgentUpdates(this, on)), topMargin(14));
+        return card;
+    }
+
+    private LinearLayout buildTermuxCard() {
+        LinearLayout card = card();
+        card.addView(text(getString(R.string.settings_termux_title), 16, TEXT, true));
+
+        View enabledRow = switchRow(R.string.termux_enabled_title, R.string.termux_enabled_desc,
+                Prefs.termuxEnabled(this), on -> {
+                    if (!syncingTermux) Prefs.setTermuxEnabled(this, on);
+                    updateUi();
+                });
+        termuxSwitch = (Switch) ((ViewGroup) enabledRow).getChildAt(((ViewGroup) enabledRow).getChildCount() - 1);
+        card.addView(enabledRow, topMargin(14));
+
+        addDivider(card, 14);
+        termuxStatus = text("", 12, TEXT_DIM, false);
+        termuxStatus.setLineSpacing(dp(2), 1f);
+        Button copySetup = button(getString(R.string.termux_setup_btn), false);
+        copySetup.setOnClickListener(v -> copy(getString(R.string.termux_setup_label), TermuxRunner.SETUP_COMMAND, false));
+        card.addView(settingRow(getString(R.string.termux_status_label), termuxStatus, copySetup), topMargin(14));
+
+        TextView permissionDesc = text(getString(R.string.termux_permission_desc), 12, TEXT_DIM, false);
+        permissionDesc.setLineSpacing(dp(2), 1f);
+        Button allow = button(getString(R.string.action_allow), false);
+        allow.setOnClickListener(v -> requestTermuxPermission());
+        termuxPermissionRow = settingRow(getString(R.string.termux_permission_title), permissionDesc, allow);
+        card.addView(termuxPermissionRow, topMargin(14));
         return card;
     }
 
@@ -1234,6 +1268,29 @@ public class MainActivity extends Activity {
         bindButton(updateStatusButton, ui.updateStatusAction, ui.updateStatusRun);
         updatePermissionRow.setVisibility(ui.updatePermissionMissing ? View.VISIBLE : View.GONE);
 
+        boolean termuxInstalled = TermuxRunner.isInstalled(this);
+        boolean termuxPerm = TermuxRunner.hasPermission(this);
+        boolean termuxOn = Prefs.termuxEnabled(this);
+        if (termuxSwitch.isChecked() != termuxOn) {
+            syncingTermux = true;
+            try {
+                termuxSwitch.setChecked(termuxOn);
+            } finally {
+                syncingTermux = false;
+            }
+        }
+        if (!termuxInstalled) {
+            setText(termuxStatus, getString(R.string.termux_status_not_installed));
+            termuxStatus.setTextColor(TEXT_DIM);
+        } else if (!termuxPerm) {
+            setText(termuxStatus, getString(R.string.termux_status_permission_needed));
+            termuxStatus.setTextColor(AMBER_TEXT);
+        } else {
+            setText(termuxStatus, getString(R.string.termux_status_ready));
+            termuxStatus.setTextColor(GREEN_TEXT);
+        }
+        termuxPermissionRow.setVisibility(termuxInstalled && !termuxPerm ? View.VISIBLE : View.GONE);
+
         checksListBox.setVisibility(ui.showChecks ? View.VISIBLE : View.GONE);
         setText(checksSummaryText, ui.checksSummary);
         checksSummaryText.setTextColor(textOf(ui.checksTone));
@@ -1420,9 +1477,27 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void requestTermuxPermission() {
+        if (!TermuxRunner.isInstalled(this)) return;
+        if (Build.VERSION.SDK_INT >= 23) {
+            requestPermissions(new String[] {TermuxRunner.RUN_COMMAND_PERMISSION}, REQ_TERMUX_PERMISSION);
+        } else {
+            open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()), null);
+        }
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_TERMUX_PERMISSION) {
+            boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (!granted && Build.VERSION.SDK_INT >= 23
+                    && !shouldShowRequestPermissionRationale(TermuxRunner.RUN_COMMAND_PERMISSION)) {
+                open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()), null);
+            }
+            updateUi();
+            return;
+        }
         if (requestCode != REQ_NOTIFICATIONS || Build.VERSION.SDK_INT < 33) return;
         boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
         if (!granted && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {

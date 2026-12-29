@@ -66,6 +66,8 @@ final class Prefs {
     /** The owner's switch for the managed browser, changed on the phone only. */
     static final String KEY_BROWSER_SHOW_ON_PHONE = "browser_show_on_phone";
     private static final String KEY_BROWSER_ENABLED = "browser_enabled";
+    /** Whether paired agents may run commands in Termux; off by default and changed on the phone only. */
+    static final String KEY_TERMUX_ENABLED = "termux_enabled";
     private static volatile Pattern pairingCodePattern;
     /** The saved webhook URL and signing secret, blanked out of DroidPod's own screen like the code. */
     private static volatile String[] webhookRedactions = new String[0];
@@ -270,6 +272,17 @@ final class Prefs {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_AGENT_UPDATES, enabled).commit();
         Log.i(TAG, "agent_updates=" + enabled);
         if (!enabled) Updater.cancelAgentUpdate(null);
+    }
+
+    static boolean termuxEnabled(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_TERMUX_ENABLED, false);
+    }
+
+    /** Only the app's own screen calls this, so no client can enable Termux access remotely. */
+    static void setTermuxEnabled(Context ctx, boolean enabled) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_TERMUX_ENABLED, enabled).commit();
+        Log.i(TAG, "termux_enabled=" + enabled);
+        if (!enabled) TermuxRunner.cancelAll();
     }
 
     public static String webhookUrl(Context ctx) {

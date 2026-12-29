@@ -75,9 +75,15 @@ public final class AgentOverlay {
 
     // ------------------------------------------------------------- lifecycle
     private static final long DEFAULT_IDLE_TTL_MS = 10_000L;
-    /** Master fade when control begins / when the lease expires. */
+    /** Master fade when control begins / smart completion transition when done. */
     private static final long FADE_IN_MS = 180L;
-    private static final long FADE_OUT_MS = 240L;
+    /** Blue -> red morph duration when the AI finishes working. */
+    private static final long FADE_OUT_SHIFT_MS = 380L;
+    /** Brief calm red hold so completion registers unmistakably. */
+    private static final long FADE_OUT_HOLD_MS = 420L;
+    /** Soft gradual dissolve duration after holding red. */
+    private static final long FADE_OUT_DISSOLVE_MS = 950L;
+    private static final long FADE_OUT_MS = FADE_OUT_SHIFT_MS + FADE_OUT_HOLD_MS + FADE_OUT_DISSOLVE_MS;
     /** Shortest time an action keeps the glow lifted, so quick calls still register. */
     private static final long ACTION_MIN_MS = 360L;
     private static final float ENERGY_RISE_SEC = 0.16f;
@@ -104,6 +110,11 @@ public final class AgentOverlay {
     private static final int GLOW_HI = 0xFF2E90FF;
     private static final int GLOW_CORE = 0xFF3888FF;
     private static final int GLOW_CORE_HI = 0xFF80C7FF;
+    // Completion palette: shifts smoothly to crimson red before fading out.
+    private static final int GLOW_DONE_BASE = 0xFFD92D20;
+    private static final int GLOW_DONE_HI = 0xFFFF3B30;
+    private static final int GLOW_DONE_CORE = 0xFFFF4D4F;
+    private static final int GLOW_DONE_CORE_HI = 0xFFFF9A9E;
     private static final float CORE_ALPHA_HOLD = 0.46f;
     private static final float CORE_ALPHA_ACT = 0.55f;
     private static final float CORE_ALPHA_HI_HOLD = 0.82f;
@@ -120,6 +131,7 @@ public final class AgentOverlay {
     static final int LABEL_FILL = 0xFF0B1220;
     static final int LABEL_TEXT = 0xFFF3F7FF;
     static final int LABEL_DOT = 0xFF5AB0FF;
+    static final int LABEL_DONE_DOT = 0xFFFF4D4F;
     static final int LABEL_DOT_DP = 7;
     static final int LABEL_BOTTOM_DP = 14;
     static final Typeface LABEL_FONT = Typeface.create("sans-serif-medium", Typeface.NORMAL);
@@ -142,7 +154,9 @@ public final class AgentOverlay {
 
     // -------------------------------------------------------- thought bubble
     private static final int THOUGHT_RIM = 0xFF5AB0FF;
+    private static final int THOUGHT_DONE_RIM = 0xFFFF4D4F;
     private static final int THOUGHT_HEADER = 0xFF85C5FF;
+    private static final int THOUGHT_DONE_HEADER = 0xFFFF8F8F;
     private static final float THOUGHT_MAX_W_DP = 224f;
     private static final float THOUGHT_MIN_W_DP = 116f;
     private static final float THOUGHT_SCREEN_PAD_DP = 12f;
@@ -237,6 +251,7 @@ public final class AgentOverlay {
             + "uniform float uDensity;\n"
             + "uniform float uAlpha;\n"
             + "uniform float uEnergy;\n"
+            + "uniform float uDone;\n"
             + "\n"
             + "float sdRoundBox(float2 p, float2 b, float r) {\n"
             + "    float2 q = abs(p) - b + float2(r, r);\n"
@@ -300,8 +315,11 @@ public final class AgentOverlay {
             + "                      mix(" + CORE_ALPHA_HI_HOLD + ", " + CORE_ALPHA_HI_ACT + ", e), hl);\n"
             + "    float haloA = mix(mix(" + HALO_ALPHA_HOLD + ", " + HALO_ALPHA_ACT + ", e), " + HALO_ALPHA_HI + ", hl);\n"
             + "\n"
-            + "    float3 col = mix(float3(0.122, 0.435, 0.922), float3(0.180, 0.565, 1.0), hl);\n"
-            + "    col = mix(col, mix(float3(0.220, 0.533, 1.0), float3(0.502, 0.780, 1.0), hl), core);\n"
+            + "    float3 blueCol = mix(float3(0.122, 0.435, 0.922), float3(0.180, 0.565, 1.0), hl);\n"
+            + "    blueCol = mix(blueCol, mix(float3(0.220, 0.533, 1.0), float3(0.502, 0.780, 1.0), hl), core);\n"
+            + "    float3 redCol = mix(float3(0.851, 0.176, 0.125), float3(1.0, 0.231, 0.188), hl);\n"
+            + "    redCol = mix(redCol, mix(float3(1.0, 0.302, 0.310), float3(1.0, 0.604, 0.620), hl), core);\n"
+            + "    float3 col = mix(blueCol, redCol, uDone);\n"
             + "    float a = mix(haloA * halo, coreA, core);\n"
             + "    a = clamp(a, 0.0, 1.0) * inside * uAlpha;\n"
             + "    return half4(half3(col * a), half(a));\n"
@@ -683,10 +701,13 @@ public final class AgentOverlay {
         }
         fadeOutAt = SystemClock.uptimeMillis();
         main.removeCallbacks(detachTask);
-        // The view detaches itself when the fade completes; this only fires if
-        // frames stopped arriving (screen off, or hidden for a screenshot).
-        main.postDelayed(detachTask, FADE_OUT_MS + 160L);
-        if (view != null) view.postInvalidateOnAnimation();
+        // The view detaches itself when the completion dissolve ends; this only
+        // fires if frames stopped arriving (screen off, or hidden for a screenshot).
+        main.postDelayed(detachTask, FADE_OUT_MS + 250L);
+        if (view != null) {
+            if (!browser) view.setThought(R.string.overlay_thought_done);
+            view.postInvalidateOnAnimation();
+        }
     }
 
     private void ensureAttached() {
@@ -795,6 +816,8 @@ public final class AgentOverlay {
                 return R.string.overlay_thought_notification;
             case "update":
                 return R.string.overlay_thought_update;
+            case "termux":
+                return R.string.overlay_thought_termux;
             default:
                 return R.string.overlay_thought_thinking;
         }
@@ -914,11 +937,12 @@ public final class AgentOverlay {
             rs.setFloatUniform("uDensity", density);
         }
 
-        static void setFrame(Shader shader, float head, float alpha, float energy) {
+        static void setFrame(Shader shader, float head, float alpha, float energy, float done) {
             android.graphics.RuntimeShader rs = (android.graphics.RuntimeShader) shader;
             rs.setFloatUniform("uHead", head);
             rs.setFloatUniform("uAlpha", alpha);
             rs.setFloatUniform("uEnergy", energy);
+            rs.setFloatUniform("uDone", done);
         }
     }
 
@@ -951,6 +975,8 @@ public final class AgentOverlay {
         private long enterAt;
         private float presence;
         private float energy;
+        private float shimmerPhase;
+        private float doneMix;
 
         // --- edge glow
         private Shader edgeRuntime;
@@ -1122,6 +1148,8 @@ public final class AgentOverlay {
             enterAt = now;
             presence = 0f;
             energy = 0f;
+            shimmerPhase = 0f;
+            doneMix = 0f;
             labelMode = LABEL_BOTTOM;
             labelLift = 0f;
             labelMoveAt = 0L;
@@ -1535,31 +1563,48 @@ public final class AgentOverlay {
             resolveLabelPosition(now);
 
             boolean fadingOut = fadeOutAt > 0L;
+            long fadeElapsed = fadingOut ? Math.max(0L, now - fadeOutAt) : 0L;
+            boolean acting = !fadingOut && (inFlight || now < activeUntil);
             if (fadingOut) {
-                presence = Math.max(0f, presence - dt * 1000f / FADE_OUT_MS);
-                if (presence <= 0f) {
+                doneMix = smooth(clamp01(fadeElapsed / (float) FADE_OUT_SHIFT_MS));
+                float dissolveStart = FADE_OUT_SHIFT_MS + FADE_OUT_HOLD_MS;
+                if (fadeElapsed <= dissolveStart) {
+                    // Subtle completion pulse as the light arrives at red.
+                    float pulse = (float) Math.sin(clamp01(fadeElapsed / dissolveStart) * Math.PI);
+                    presence = 1f;
+                    energy = Math.max(energy, 0.35f * pulse);
+                } else {
+                    float outT = clamp01((fadeElapsed - dissolveStart) / (float) FADE_OUT_DISSOLVE_MS);
+                    float inv = 1f - outT;
+                    presence = inv * inv;
+                }
+                if (fadeElapsed >= FADE_OUT_MS || (fadeElapsed > dissolveStart && presence <= 0.002f)) {
                     // Detach outside the draw traversal; no further frame is scheduled.
                     main.removeCallbacks(detachTask);
                     main.post(detachTask);
                     return;
                 }
             } else {
+                doneMix = 0f;
                 presence = Math.min(1f, presence + dt * 1000f / FADE_IN_MS);
             }
-            float alpha = smooth(presence);
+            float alpha = fadingOut ? presence : smooth(presence);
 
-            boolean acting = inFlight || now < activeUntil;
             float target = acting ? 1f : 0f;
             float tau = target > energy ? ENERGY_RISE_SEC : ENERGY_FALL_SEC;
             energy += (target - energy) * (1f - (float) Math.exp(-dt / tau));
             if (!acting && energy < 0.01f) energy = 0f;
 
-            float lap = ((now - shownAt) % SHIMMER_PERIOD_MS) / (float) SHIMMER_PERIOD_MS;
-            float head = (headOrigin + lap * perimeter) % perimeter;
+            // Smoothly decelerate the travelling shimmer as it turns red and dissolves.
+            float shimmerSpeed = fadingOut
+                    ? lerp(1f, 0.18f, clamp01(fadeElapsed / (float) FADE_OUT_MS))
+                    : 1f;
+            shimmerPhase = (shimmerPhase + dt * 1000f * shimmerSpeed / SHIMMER_PERIOD_MS) % 1f;
+            float head = (headOrigin + shimmerPhase * perimeter) % perimeter;
 
-            drawEdge(canvas, w, h, alpha, head);
-            boolean labelMoving = !browser && drawLabel(canvas, now, alpha);
-            boolean bubbleMoving = !browser && drawThought(canvas, w, h, now, dt, alpha, acting);
+            drawEdge(canvas, w, h, alpha, head, doneMix);
+            boolean labelMoving = !browser && drawLabel(canvas, now, alpha, doneMix);
+            boolean bubbleMoving = !browser && drawThought(canvas, w, h, now, dt, alpha, acting, doneMix);
             boolean cursorMoving = drawCursor(canvas, now, dt, alpha);
 
             if (fadingOut || presence < 1f || labelMoving || bubbleMoving || cursorMoving || idleFrameDelayMs <= 0L) {
@@ -1571,7 +1616,7 @@ public final class AgentOverlay {
 
         // ------------------------------------------------------ edge glow
 
-        private void drawEdge(Canvas canvas, int w, int h, float alpha, float head) {
+        private void drawEdge(Canvas canvas, int w, int h, float alpha, float head, float done) {
             if (alpha <= 0.001f) return;
             if (Build.VERSION.SDK_INT >= 33 && !edgeRuntimeFailed && canvas.isHardwareAccelerated()) {
                 try {
@@ -1584,7 +1629,7 @@ public final class AgentOverlay {
                         Api33.setGeometry(edgeRuntime, w, h, radii, pRadii, edgeStart, arcStart,
                                 perimeter, perimeter * SHIMMER_SPAN, density);
                     }
-                    Api33.setFrame(edgeRuntime, head, alpha, energy);
+                    Api33.setFrame(edgeRuntime, head, alpha, energy, done);
                     edgePaint.setShader(edgeRuntime);
                     // Shade the four edge bands only; the glow ends inside them.
                     float maxR = Math.max(Math.max(radii[0], radii[1]), Math.max(radii[2], radii[3]));
@@ -1601,7 +1646,7 @@ public final class AgentOverlay {
                     edgePaint.setShader(null);
                 }
             }
-            drawEdgeFallback(canvas, w, h, alpha, head);
+            drawEdgeFallback(canvas, w, h, alpha, head, done);
         }
 
         /**
@@ -1610,7 +1655,7 @@ public final class AgentOverlay {
          * halo. The highlight is the same travelling window, cut from the
          * outline in slices by arc length.
          */
-        private void drawEdgeFallback(Canvas canvas, int w, int h, float alpha, float head) {
+        private void drawEdgeFallback(Canvas canvas, int w, int h, float alpha, float head, float done) {
             if (edgePathDirty) {
                 edgePathDirty = false;
                 edgePath.rewind();
@@ -1618,16 +1663,20 @@ public final class AgentOverlay {
                 edgeMeasure.setPath(edgePath, true);
                 edgePathLength = edgeMeasure.getLength();
             }
+            int baseColor = lerpColor(GLOW_BASE, GLOW_DONE_BASE, done);
+            int coreColor = lerpColor(GLOW_CORE, GLOW_DONE_CORE, done);
+            int hiColor = lerpColor(GLOW_HI, GLOW_DONE_HI, done);
+            int coreHiColor = lerpColor(GLOW_CORE_HI, GLOW_DONE_CORE_HI, done);
             float e = energy;
             float haloGain = lerp(HALO_ALPHA_HOLD, HALO_ALPHA_ACT, e) / HALO_ALPHA_HOLD;
             for (int i = 0; i < FALLBACK_HALO_DP.length; i++) {
                 edgeStroke.setStrokeWidth(dp(FALLBACK_HALO_DP[i]) * 2f);
-                edgeStroke.setColor(withAlpha(GLOW_BASE, FALLBACK_HALO_ALPHA[i] * haloGain * alpha));
+                edgeStroke.setColor(withAlpha(baseColor, FALLBACK_HALO_ALPHA[i] * haloGain * alpha));
                 canvas.drawPath(edgePath, edgeStroke);
             }
             float coreBase = lerp(CORE_ALPHA_HOLD, CORE_ALPHA_ACT, e);
             edgeStroke.setStrokeWidth(dp(CORE_DP) * 2f);
-            edgeStroke.setColor(withAlpha(GLOW_CORE, coreBase * alpha));
+            edgeStroke.setColor(withAlpha(coreColor, coreBase * alpha));
             canvas.drawPath(edgePath, edgeStroke);
 
             if (edgePathLength <= 1f) return;
@@ -1649,10 +1698,10 @@ public final class AgentOverlay {
                     edgeMeasure.getSegment(0f, to - edgePathLength, segPath, true);
                 }
                 edgeStroke.setStrokeWidth(dp(HALO_HI_DP) * 1.2f);
-                edgeStroke.setColor(withAlpha(GLOW_HI, 0.30f * hl * alpha));
+                edgeStroke.setColor(withAlpha(hiColor, 0.30f * hl * alpha));
                 canvas.drawPath(segPath, edgeStroke);
                 edgeStroke.setStrokeWidth(dp(CORE_DP) * 2f);
-                edgeStroke.setColor(withAlpha(GLOW_CORE_HI, coreLift * hl * alpha));
+                edgeStroke.setColor(withAlpha(coreHiColor, coreLift * hl * alpha));
                 canvas.drawPath(segPath, edgeStroke);
             }
         }
@@ -1660,7 +1709,7 @@ public final class AgentOverlay {
         // --------------------------------------------------- status label
 
         /** Returns whether the label is still animating. */
-        private boolean drawLabel(Canvas canvas, long now, float masterAlpha) {
+        private boolean drawLabel(Canvas canvas, long now, float masterAlpha, float done) {
             if (labelText.isEmpty()) return false;
             float in = easeOutCubic((now - enterAt) / (float) LABEL_ENTER_MS);
             float a = masterAlpha * in;
@@ -1716,11 +1765,12 @@ public final class AgentOverlay {
 
             float dotR = dp(LABEL_DOT_DP / 2f);
             float dotX = l + dp(12f) + dotR;
+            int dotColor = lerpColor(LABEL_DOT, LABEL_DONE_DOT, done);
             if (energy > 0.01f) {
-                dotPaint.setColor(withAlpha(LABEL_DOT, 0.28f * energy * a));
+                dotPaint.setColor(withAlpha(dotColor, 0.28f * energy * a));
                 canvas.drawCircle(dotX, cy, dotR + dp(2.5f) * energy, dotPaint);
             }
-            dotPaint.setColor(withAlpha(LABEL_DOT, a));
+            dotPaint.setColor(withAlpha(dotColor, a));
             canvas.drawCircle(dotX, cy, dotR, dotPaint);
 
             labelPaint.setColor(withAlpha(LABEL_TEXT, 0.97f * a));
@@ -1833,7 +1883,7 @@ public final class AgentOverlay {
          * is still sliding to its target position (dot pulsing runs at idle cadence).
          */
         private boolean drawThought(Canvas canvas, int w, int h, long now, float dt,
-                float masterAlpha, boolean acting) {
+                float masterAlpha, boolean acting, float done) {
             if (thoughtLayout == null || thoughtW <= 0f || thoughtH <= 0f) return false;
             float in = easeOutCubic((now - enterAt) / (float) LABEL_ENTER_MS);
             float a = masterAlpha * in;
@@ -1953,18 +2003,21 @@ public final class AgentOverlay {
             thoughtFill.setColor(withAlpha(LABEL_FILL, 0.93f * a));
             canvas.drawPath(thoughtPath, thoughtFill);
 
-            // Outer ambient blue rim + crisp 1dp border, brightening while acting.
+            // Outer ambient rim + crisp 1dp border, shifting from blue to red when done.
+            int rimColor = lerpColor(THOUGHT_RIM, THOUGHT_DONE_RIM, done);
+            int headerColor = lerpColor(THOUGHT_HEADER, THOUGHT_DONE_HEADER, done);
+            int dotColor = lerpColor(LABEL_DOT, LABEL_DONE_DOT, done);
             float glowStrength = Math.max(energy, acting ? 0.85f : 0f);
             thoughtRim.setStrokeWidth(dp(3f));
-            thoughtRim.setColor(withAlpha(THOUGHT_RIM, (0.09f + 0.12f * glowStrength) * a));
+            thoughtRim.setColor(withAlpha(rimColor, (0.09f + 0.12f * glowStrength) * a));
             canvas.drawPath(thoughtPath, thoughtRim);
             thoughtRim.setStrokeWidth(Math.max(1f, dp(1f)));
-            thoughtRim.setColor(withAlpha(THOUGHT_RIM, (0.40f + 0.32f * glowStrength) * a));
+            thoughtRim.setColor(withAlpha(rimColor, (0.40f + 0.32f * glowStrength) * a));
             canvas.drawPath(thoughtPath, thoughtRim);
 
             float padX = dp(THOUGHT_PAD_X_DP);
             float padY = dp(THOUGHT_PAD_Y_DP);
-            thoughtHeaderPaint.setColor(withAlpha(THOUGHT_HEADER, 0.96f * a));
+            thoughtHeaderPaint.setColor(withAlpha(headerColor, 0.96f * a));
             canvas.drawText(thoughtHeaderText, l + padX, t + padY - thoughtHeaderAscent, thoughtHeaderPaint);
 
             // Three gentle wave-pulsing thinking dots on the right side of the header.
@@ -1977,7 +2030,7 @@ public final class AgentOverlay {
                 float wave = 0.5f + 0.5f * (float) Math.sin((phase - (2 - i) * 0.16f) * 2.0 * Math.PI);
                 float dotAlpha = lerp(acting ? 0.36f : 0.26f, acting ? 1.0f : 0.68f, wave) * a;
                 float dotR = dotRBase * lerp(0.86f, acting ? 1.24f : 1.04f, wave);
-                thoughtDotPaint.setColor(withAlpha(LABEL_DOT, dotAlpha));
+                thoughtDotPaint.setColor(withAlpha(dotColor, dotAlpha));
                 canvas.drawCircle(rightDotX - (2 - i) * dotGap, dotCy, dotR, thoughtDotPaint);
             }
 

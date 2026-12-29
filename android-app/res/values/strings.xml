@@ -208,6 +208,8 @@
     <string name="overlay_thought_open_url">Opening link…</string>
     <string name="overlay_thought_notification">Using notification…</string>
     <string name="overlay_thought_update">Checking for update…</string>
+    <string name="overlay_thought_termux">Running Termux command…</string>
+    <string name="overlay_thought_done">Done</string>
 
     <string name="hardware_pause_title">Volume Down pause</string>
     <string name="hardware_pause_desc">Press Volume Down twice within 0.4 seconds to pause remote access. Volume still changes. Other keys are ignored. The shortcut may not work with the screen off.</string>
@@ -511,6 +513,19 @@
     <string name="update_confirm_title">Confirm the DroidPod update</string>
     <string name="update_confirm_body">An agent started it, and Android wants your OK. Open DroidPod and tap Continue.</string>
     <string name="activity_tool_update">Updated DroidPod</string>
+    <string name="activity_tool_termux">Ran Termux command</string>
+    <!-- Settings: Termux -->
+    <string name="settings_termux_title">Termux</string>
+    <string name="termux_enabled_title">Allow Termux commands</string>
+    <string name="termux_enabled_desc">Paired agents can run any command in Termux, install packages, and read output. Requires allow-external-apps=true in ~/.termux/termux.properties.</string>
+    <string name="termux_status_label">Termux status</string>
+    <string name="termux_status_not_installed">Termux (com.termux) is not installed on this phone.</string>
+    <string name="termux_status_permission_needed">Installed. Grant RUN_COMMAND permission below.</string>
+    <string name="termux_status_ready">Installed and permitted. Make sure allow-external-apps=true is set in Termux.</string>
+    <string name="termux_permission_title">Termux RUN_COMMAND permission</string>
+    <string name="termux_permission_desc">Allow DroidPod to send commands to Termux. You can revoke this anytime in Android Settings.</string>
+    <string name="termux_setup_btn">Copy setup</string>
+    <string name="termux_setup_label">Termux setup command</string>
     <!-- Share Inbox -->
     <string name="share_inbox_label">DroidPod Inbox</string>
     <string name="share_inbox_title">Add to DroidPod Inbox</string>

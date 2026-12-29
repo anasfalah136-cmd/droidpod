@@ -36,6 +36,8 @@
          process, DroidPod's server included. It allows no more than asking: the
          one to use a passkey for a site is left out (engine-manifest.xml). -->
     <uses-permission android:name="android.permission.CREDENTIAL_MANAGER_QUERY_CANDIDATE_CREDENTIALS" />
+    <!-- Optional Termux RUN_COMMAND integration (disabled by default; owner enables on-device). -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
     <!-- No backups: the app's data is credentials (node key, token hashes,
          pairing code, webhook secret). allowBackup covers Android 11 and
@@ -161,6 +163,11 @@
             android:name=".LegacyCaptureService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <!-- Receives one-shot results from Termux's RunCommandService. -->
+        <service
+            android:name=".TermuxResultService"
+            android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"

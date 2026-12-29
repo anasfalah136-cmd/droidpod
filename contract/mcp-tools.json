@@ -1087,6 +1087,44 @@
           "type": "object"
         },
         "name": "update"
+      },
+      {
+        "description": "Run a bash command in Termux and return stdout, stderr and exit_code. Requires owner opt-in, RUN_COMMAND permission and allow-external-apps=true in Termux.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "background": {
+              "default": true,
+              "description": "Run in background and return stdout/stderr/exit_code (default true). False opens a visible Termux session.",
+              "type": "boolean"
+            },
+            "command": {
+              "description": "Shell command executed with bash -lc inside Termux.",
+              "maxLength": 16384,
+              "minLength": 1,
+              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
+              "type": "string"
+            },
+            "timeout_ms": {
+              "default": 20000,
+              "description": "Maximum wait for background output in milliseconds.",
+              "maximum": 40000,
+              "minimum": 1000,
+              "type": "integer"
+            },
+            "workdir": {
+              "description": "Optional absolute working directory inside Termux.",
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "command"
+          ],
+          "type": "object"
+        },
+        "name": "termux"
       }
     ]
   }

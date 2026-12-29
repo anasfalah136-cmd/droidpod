@@ -206,6 +206,8 @@
     <string name="overlay_thought_open_url">Abriendo enlace…</string>
     <string name="overlay_thought_notification">Usando notificación…</string>
     <string name="overlay_thought_update">Buscando actualización…</string>
+    <string name="overlay_thought_termux">Ejecutando comando de Termux…</string>
+    <string name="overlay_thought_done">Listo</string>
 
     <!-- Settings: Network -->
     <string name="settings_network_title">Red</string>
@@ -493,6 +495,19 @@
     <string name="update_confirm_title">Confirma la actualización de DroidPod</string>
     <string name="update_confirm_body">La inició un agente y Android espera tu confirmación. Abre DroidPod y toca Continuar.</string>
     <string name="activity_tool_update">Actualizó DroidPod</string>
+    <string name="activity_tool_termux">Ejecutó comando de Termux</string>
+    <!-- Settings: Termux -->
+    <string name="settings_termux_title">Termux</string>
+    <string name="termux_enabled_title">Permitir comandos en Termux</string>
+    <string name="termux_enabled_desc">Los agentes emparejados pueden ejecutar cualquier comando en Termux, instalar paquetes y leer la salida. Requiere allow-external-apps=true en ~/.termux/termux.properties.</string>
+    <string name="termux_status_label">Estado de Termux</string>
+    <string name="termux_status_not_installed">Termux (com.termux) no está instalado en este teléfono.</string>
+    <string name="termux_status_permission_needed">Instalado. Concede el permiso RUN_COMMAND abajo.</string>
+    <string name="termux_status_ready">Instalado y permitido. Asegúrate de tener allow-external-apps=true en Termux.</string>
+    <string name="termux_permission_title">Permiso RUN_COMMAND de Termux</string>
+    <string name="termux_permission_desc">Permite que DroidPod envíe comandos a Termux. Puedes revocarlo en cualquier momento en Ajustes de Android.</string>
+    <string name="termux_setup_btn">Copiar ajuste</string>
+    <string name="termux_setup_label">Comando de configuración de Termux</string>
     <!-- Share Inbox -->
     <string name="share_inbox_label">Bandeja de DroidPod</string>
     <string name="share_inbox_title">Añadir a la bandeja de DroidPod</string>

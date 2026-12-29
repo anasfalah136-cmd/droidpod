@@ -151,6 +151,8 @@ final class ActivityLog {
             case "update":
             case "phone_update":
                 return ctx.getString(R.string.activity_tool_update);
+            case "termux":
+                return ctx.getString(R.string.activity_tool_termux);
             case "run":
             case "phone_script":
             case "phone_run_script":

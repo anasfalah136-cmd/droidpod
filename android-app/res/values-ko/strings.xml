@@ -204,6 +204,8 @@
     <string name="overlay_thought_open_url">링크를 여는 중…</string>
     <string name="overlay_thought_notification">알림 버튼 실행 중…</string>
     <string name="overlay_thought_update">업데이트 확인 중…</string>
+    <string name="overlay_thought_termux">Termux 명령 실행 중…</string>
+    <string name="overlay_thought_done">완료</string>
 
     <!-- Settings: Network -->
     <string name="settings_network_title">네트워크</string>
@@ -488,6 +490,19 @@
     <string name="update_confirm_title">DroidPod 업데이트를 확인하세요</string>
     <string name="update_confirm_body">에이전트가 시작했으며 Android가 확인을 기다립니다. DroidPod를 열고 계속을 누르세요.</string>
     <string name="activity_tool_update">DroidPod 업데이트</string>
+    <string name="activity_tool_termux">Termux 명령 실행</string>
+    <!-- Settings: Termux -->
+    <string name="settings_termux_title">Termux</string>
+    <string name="termux_enabled_title">Termux 명령 허용</string>
+    <string name="termux_enabled_desc">페어링된 에이전트가 Termux에서 모든 명령을 실행하고 패키지를 설치하며 결과를 읽을 수 있습니다. ~/.termux/termux.properties에 allow-external-apps=true 설정이 필요합니다.</string>
+    <string name="termux_status_label">Termux 상태</string>
+    <string name="termux_status_not_installed">이 폰에 Termux(com.termux)가 설치되어 있지 않습니다.</string>
+    <string name="termux_status_permission_needed">설치됨. 아래에서 RUN_COMMAND 권한을 허용하세요.</string>
+    <string name="termux_status_ready">설치 및 권한 허용됨. Termux에서 allow-external-apps=true가 켜져 있는지 확인하세요.</string>
+    <string name="termux_permission_title">Termux RUN_COMMAND 권한</string>
+    <string name="termux_permission_desc">DroidPod가 Termux에 명령을 보낼 수 있도록 허용합니다. Android 설정에서 언제든 철회할 수 있습니다.</string>
+    <string name="termux_setup_btn">설정 복사</string>
+    <string name="termux_setup_label">Termux 설정 명령</string>
     <!-- Share Inbox -->
     <string name="share_inbox_label">DroidPod 수신함</string>
     <string name="share_inbox_title">DroidPod 수신함에 추가</string>

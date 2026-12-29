@@ -22,7 +22,7 @@ var toolActions = map[string]toolSpec{
 	"screenshot": {"screenshot", false, screenRead, false}, "status": {"status", false, screenNone, false},
 	"scripts": {"", false, screenNone, true}, "request_control": {"", true, screenNone, true},
 	"release": {"release", false, screenNone, false}, "files": {"files", true, screenNone, false},
-	"update": {"update", true, screenControl, false},
+	"update": {"update", true, screenControl, false}, "termux": {"termux", true, screenControl, false},
 }
 
 func schema(required []string, props map[string]any) map[string]any {
@@ -377,4 +377,10 @@ var mcpTools = []map[string]any{
 		"encoding":     enumProp("Optional for get: base64 (default, <= 700 KiB) or metadata (use GET /files/{id} for binary download).", "base64", "metadata"),
 	})),
 	tool("update", "Start a signed update between tasks. Expect restart and about a minute offline. Check status after reconnecting.", schema(nil, map[string]any{})),
+	tool("termux", "Run a bash command in Termux and return stdout, stderr and exit_code. Requires owner opt-in, RUN_COMMAND permission and allow-external-apps=true in Termux.", schema([]string{"command"}, map[string]any{
+		"command":    map[string]any{"type": "string", "minLength": 1, "maxLength": 16384, "pattern": visiblePattern, "description": "Shell command executed with bash -lc inside Termux."},
+		"workdir":    map[string]any{"type": "string", "minLength": 1, "maxLength": 1024, "description": "Optional absolute working directory inside Termux."},
+		"background": withDefault(prop("boolean", "Run in background and return stdout/stderr/exit_code (default true). False opens a visible Termux session."), true),
+		"timeout_ms": bounded(1000, 40000, 20000, "Maximum wait for background output in milliseconds."),
+	})),
 }

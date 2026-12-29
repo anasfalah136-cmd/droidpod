@@ -37,10 +37,10 @@ final class RpcDispatcher {
     static final String PARAM_CALLER_ID = "_caller_id";
     private static final Set<String> MUTATING = new HashSet<>(Arrays.asList(
             "click", "type", "clipboard", "files", "scroll", "drag", "pinch", "key", "global_action", "open_app",
-            "open_url", "notification_action", "reply_notification", "read_list", "update"));
+            "open_url", "notification_action", "reply_notification", "read_list", "update", "termux"));
     private static final Set<String> OVERLAY_ACTIONS = new HashSet<>(Arrays.asList(
             "get_tree", "read_text", "screenshot", "wait", "click", "type", "clipboard", "scroll", "drag", "pinch", "key", "global_action",
-            "open_app", "open_url", "notification_action", "read_list", "update"));
+            "open_app", "open_url", "notification_action", "read_list", "update", "termux"));
 
     /** Actions that capture or touch whatever is on screen right now. */
     private static final Set<String> SCREEN_INPUTS = new HashSet<>(Arrays.asList(
@@ -351,7 +351,7 @@ final class RpcDispatcher {
 
     private static String toolName(String action) {
         return switch (action) {
-            case "files", "update", "release", "screenshot" -> action;
+            case "files", "update", "release", "screenshot", "termux" -> action;
             default -> "run";
         };
     }
@@ -508,6 +508,8 @@ final class RpcDispatcher {
             case "reply_notification":
                 return p.optString("message").length() + " chars"
                         + (p.has("operation_id") ? " op=" + shorten(p.optString("operation_id")) : "");
+            case "termux":
+                return "termux command (" + p.optString("command").length() + " chars)";
             default:
                 return action;
         }
@@ -578,6 +580,7 @@ final class RpcDispatcher {
             if (issues.length() > 0) out.put("issues", issues);
 
             out.put("update", Updater.statusJson(ctx));
+            out.put("termux", TermuxRunner.statusJson(ctx));
             out.put("last_actions", journalJson(p.optString(PARAM_CALLER_ID, "")));
             out.put("model", Build.MODEL);
             out.put("android", Build.VERSION.RELEASE);
@@ -678,6 +681,10 @@ final class RpcDispatcher {
 
         if ("files".equals(action)) {
             return PhoneFiles.dispatch(ctx, ax, p);
+        }
+
+        if ("termux".equals(action)) {
+            return TermuxRunner.run(ctx, p, deadline);
         }
 
         if (ax == null) {

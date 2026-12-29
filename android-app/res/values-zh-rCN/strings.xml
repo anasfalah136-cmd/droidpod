@@ -203,6 +203,8 @@
     <string name="overlay_thought_open_url">正在打开链接…</string>
     <string name="overlay_thought_notification">正在操作通知…</string>
     <string name="overlay_thought_update">正在检查更新…</string>
+    <string name="overlay_thought_termux">正在运行 Termux 命令…</string>
+    <string name="overlay_thought_done">已完成</string>
 
     <!-- Settings: Network -->
     <string name="settings_network_title">网络</string>
@@ -489,6 +491,19 @@
     <string name="update_confirm_title">确认更新 DroidPod</string>
     <string name="update_confirm_body">由智能体启动，Android 需要你确认。请打开 DroidPod 并点按「继续」。</string>
     <string name="activity_tool_update">更新 DroidPod</string>
+    <string name="activity_tool_termux">运行 Termux 命令</string>
+    <!-- Settings: Termux -->
+    <string name="settings_termux_title">Termux</string>
+    <string name="termux_enabled_title">允许执行 Termux 命令</string>
+    <string name="termux_enabled_desc">已配对的智能体可以在 Termux 中运行任意命令、安装软件包并读取输出。需要在 ~/.termux/termux.properties 中设置 allow-external-apps=true。</string>
+    <string name="termux_status_label">Termux 状态</string>
+    <string name="termux_status_not_installed">此手机未安装 Termux（com.termux）。</string>
+    <string name="termux_status_permission_needed">已安装。请在下方授予 RUN_COMMAND 权限。</string>
+    <string name="termux_status_ready">已安装并已授权。请确认 Termux 中已开启 allow-external-apps=true。</string>
+    <string name="termux_permission_title">Termux RUN_COMMAND 权限</string>
+    <string name="termux_permission_desc">允许 DroidPod 向 Termux 发送命令。你可以随时在 Android 设置中撤销。</string>
+    <string name="termux_setup_btn">复制设置</string>
+    <string name="termux_setup_label">Termux 设置命令</string>
     <!-- Share Inbox -->
     <string name="share_inbox_label">DroidPod 收件箱</string>
     <string name="share_inbox_title">添加到 DroidPod 收件箱</string>

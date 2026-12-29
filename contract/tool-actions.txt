@@ -9,6 +9,7 @@ request_control | - | yes | none
 release | release | no | none
 files | files | yes | none
 update | update | yes | control
+termux | termux | yes | control
 # Internal phone methods used by run. These rows also check the Android overlay and input sets.
 phone.read | get_tree | no | read
 phone.readText | read_text | no | read
