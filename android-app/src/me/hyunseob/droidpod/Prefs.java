@@ -68,6 +68,15 @@ final class Prefs {
     private static final String KEY_BROWSER_ENABLED = "browser_enabled";
     /** Whether paired agents may run commands in Termux; off by default and changed on the phone only. */
     static final String KEY_TERMUX_ENABLED = "termux_enabled";
+    /** On-screen confirmation before critical actions (payments, transfers, destructive buttons). */
+    static final String KEY_CRITICAL_CONFIRM_ENABLED = "critical_confirm_enabled";
+    /** When the confirmation countdown finishes untouched: true = auto-approve, false = auto-cancel. */
+    static final String KEY_CRITICAL_CONFIRM_DEFAULT_APPROVE = "critical_confirm_default_approve";
+    /** Seconds to wait before applying the default outcome (default 10s, clamped 3..30s). */
+    static final String KEY_CRITICAL_CONFIRM_SECONDS = "critical_confirm_seconds";
+    static final int DEFAULT_CRITICAL_CONFIRM_SECONDS = 10;
+    static final int MIN_CRITICAL_CONFIRM_SECONDS = 3;
+    static final int MAX_CRITICAL_CONFIRM_SECONDS = 30;
     private static volatile Pattern pairingCodePattern;
     /** The saved webhook URL and signing secret, blanked out of DroidPod's own screen like the code. */
     private static volatile String[] webhookRedactions = new String[0];
@@ -283,6 +292,45 @@ final class Prefs {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_TERMUX_ENABLED, enabled).commit();
         Log.i(TAG, "termux_enabled=" + enabled);
         if (!enabled) TermuxRunner.cancelAll();
+    }
+
+    static boolean criticalConfirmEnabled(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_CRITICAL_CONFIRM_ENABLED, true);
+    }
+
+    static void setCriticalConfirmEnabled(Context ctx, boolean enabled) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_CRITICAL_CONFIRM_ENABLED, enabled).commit();
+        Log.i(TAG, "critical_confirm_enabled=" + enabled);
+        if (!enabled) CriticalConfirmOverlay.cancelActive();
+    }
+
+    static boolean criticalConfirmDefaultApprove(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_CRITICAL_CONFIRM_DEFAULT_APPROVE, true);
+    }
+
+    static void setCriticalConfirmDefaultApprove(Context ctx, boolean approve) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_CRITICAL_CONFIRM_DEFAULT_APPROVE, approve).commit();
+        Log.i(TAG, "critical_confirm_default_approve=" + approve);
+    }
+
+    static int clampCriticalConfirmSeconds(int seconds) {
+        return Math.max(MIN_CRITICAL_CONFIRM_SECONDS, Math.min(MAX_CRITICAL_CONFIRM_SECONDS, seconds));
+    }
+
+    static int criticalConfirmSeconds(Context ctx) {
+        return clampCriticalConfirmSeconds(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_CRITICAL_CONFIRM_SECONDS, DEFAULT_CRITICAL_CONFIRM_SECONDS));
+    }
+
+    static void setCriticalConfirmSeconds(Context ctx, int seconds) {
+        int clamped = clampCriticalConfirmSeconds(seconds);
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putInt(KEY_CRITICAL_CONFIRM_SECONDS, clamped).commit();
+        Log.i(TAG, "critical_confirm_seconds=" + clamped);
     }
 
     public static String webhookUrl(Context ctx) {

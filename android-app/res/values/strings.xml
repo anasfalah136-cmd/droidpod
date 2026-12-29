@@ -526,6 +526,22 @@
     <string name="termux_permission_desc">Allow DroidPod to send commands to Termux. You can revoke this anytime in Android Settings.</string>
     <string name="termux_setup_btn">Copy setup</string>
     <string name="termux_setup_label">Termux setup command</string>
+    <!-- Critical action confirmation -->
+    <string name="critical_confirm_title_payment">Payment action</string>
+    <string name="critical_confirm_title_transfer">Transfer action</string>
+    <string name="critical_confirm_title_destructive">Critical action</string>
+    <string name="critical_confirm_approve">Approve</string>
+    <string name="critical_confirm_auto_approve_in">Auto-approves in %1$d s unless cancelled</string>
+    <string name="critical_confirm_auto_cancel_in">Auto-cancels in %1$d s unless approved</string>
+    <string name="settings_critical_confirm_title">Critical action guard</string>
+    <string name="critical_confirm_enabled_title">Confirm critical actions</string>
+    <string name="critical_confirm_enabled_desc">Highlights payments, transfers and destructive buttons on screen with a soft chime and a floating Approve / Cancel prompt.</string>
+    <string name="critical_confirm_default_label">When countdown ends</string>
+    <string name="critical_confirm_default_approve">Auto-approve</string>
+    <string name="critical_confirm_default_cancel">Auto-cancel</string>
+    <string name="critical_confirm_wait_title">Wait time</string>
+    <string name="critical_confirm_wait_desc">Seconds before the default choice applies (3–30 s).</string>
+    <string name="critical_confirm_wait_value">%1$ds</string>
     <!-- Share Inbox -->
     <string name="share_inbox_label">DroidPod Inbox</string>
     <string name="share_inbox_title">Add to DroidPod Inbox</string>

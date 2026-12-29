@@ -30,7 +30,7 @@ const (
 // phoneBudgetFor is the budget tsfunnel asks the phone to keep for action.
 func phoneBudgetFor(action string) int64 {
 	switch action {
-	case "read_list", "termux", "browser_open", "browser_goto", "browser_back", "browser_reload", "browser_wait":
+	case "read_list", "termux", "click", "browser_open", "browser_goto", "browser_back", "browser_reload", "browser_wait":
 		return longPhoneBudgetMs
 	}
 	return phoneBudgetMs

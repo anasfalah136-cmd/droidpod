@@ -137,6 +137,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
 
     private volatile String lastAppPackage = "";
     private volatile AgentOverlay overlay;
+    private volatile CriticalConfirmOverlay confirmOverlay;
     volatile BrowserPipOverlay browserPip;
     volatile BlackScreen blackScreen;
     final ControlScreenHold screenHold = new ControlScreenHold(this);
@@ -175,6 +176,10 @@ public class PhoneAccessibilityService extends AccessibilityService {
         return instance == this && BridgeState.get().serviceRunning && !Prefs.isPaused(this)
                 && isScreenOn() && !isLocked() && !LockScreen.needsCredential(this)
                 && !LegacyScreenCapture.consentPending() && sensitiveOnScreen() == null;
+    }
+
+    boolean isReadyForConfirmOverlay() {
+        return canCover();
     }
 
     void dismissBlackScreen(BlackScreen screen) {
@@ -268,6 +273,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
         BridgeService.accessibilityChanged();
         updateHardwarePause();
         overlay = new AgentOverlay(this);
+        confirmOverlay = new CriticalConfirmOverlay(this);
         if (Build.VERSION.SDK_INT >= 29) {
             browserPip = new BrowserPipOverlay(this);
             browserPip.refresh();
@@ -368,6 +374,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
     @Override
     public void onInterrupt() {
         dismissBlackScreen(blackScreen);
+        CriticalConfirmOverlay.cancelActive();
         screenHold.cancel();
         LegacyScreenCapture.release(this);
         volumePause.reset();
@@ -408,6 +415,10 @@ public class PhoneAccessibilityService extends AccessibilityService {
         screenHold.cancel();
         LegacyScreenCapture.release(this);
         super.onDestroy();
+        if (confirmOverlay != null) {
+            confirmOverlay.destroy();
+            confirmOverlay = null;
+        }
         if (overlay != null) {
             overlay.destroy();
             overlay = null;
@@ -436,6 +447,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
     }
 
     public void hideOverlay() {
+        CriticalConfirmOverlay.cancelActive();
         dismissBlackScreen(blackScreen);
         hideIndicator();
     }
@@ -1167,7 +1179,9 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private static boolean isOwnOverlay(AccessibilityWindowInfo w, long deadline) {
         if (w.getType() != AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) return false;
         String title = str(w.getTitle());
-        if (AgentOverlay.WINDOW_TITLE.equals(title) || BrowserPipOverlay.WINDOW_TITLE.equals(title)) return true;
+        if (AgentOverlay.WINDOW_TITLE.equals(title)
+                || CriticalConfirmOverlay.WINDOW_TITLE.equals(title)
+                || BrowserPipOverlay.WINDOW_TITLE.equals(title)) return true;
         if (now() >= deadline) return true;
         return BridgeService.PACKAGE.equals(windowPackage(w));
     }
@@ -3910,6 +3924,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
             } else {
                 rejectIfCovered(tx, ty, -1, true);
             }
+            confirmIfCriticalAtPoint(tx, ty);
             if (doubleClick) {
                 cursorPress(tx, ty, DOUBLE_TAP_TOTAL_MS);
                 requireCompleted(doubleTap(tx, ty));
@@ -3944,6 +3959,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
             int cy = r.centerY();
             aimCursor(cx, cy, waitCursor(settleMode));
             rejectIfCovered(cx, cy, target.getWindowId(), false);
+            confirmIfCriticalNode(target, null, r, cx, cy);
             cursorPress(cx, cy, DOUBLE_TAP_TOTAL_MS);
             requireCompleted(doubleTap(cx, cy));
             out.put("outcome", BridgeException.SENT);
@@ -3964,6 +3980,10 @@ public class PhoneAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo actionable = actionableAncestor(target, longClick);
         // Either way the input lands on the target's centre; bring the cursor there first.
         aimCursorAt(target, false, waitCursor(settleMode));
+        Rect confirmRect = visibleBounds(target);
+        confirmIfCriticalNode(target, actionable, confirmRect,
+                confirmRect != null ? confirmRect.centerX() : 0,
+                confirmRect != null ? confirmRect.centerY() : 0);
         long at = now();
         if (!preferGesture && actionable != null) {
             cursorPressNode(target, longClick);
@@ -4027,6 +4047,135 @@ public class PhoneAccessibilityService extends AccessibilityService {
             }
         }
         throw BridgeException.notSent("not_visible", "The target is off screen.").withScreen();
+    }
+
+    private void confirmIfCriticalNode(
+            AccessibilityNodeInfo target,
+            AccessibilityNodeInfo actionable,
+            Rect bounds,
+            int px,
+            int py) throws BridgeException {
+        if (!Prefs.criticalConfirmEnabled(this)) return;
+        CriticalConfirmOverlay co = confirmOverlay;
+        if (co == null || target == null) return;
+        CriticalActionDetector.Category cat = detectCriticalCategory(target, actionable);
+        if (cat == CriticalActionDetector.Category.NONE) return;
+        runCriticalConfirmation(co, cat, bounds, px, py);
+    }
+
+    private void confirmIfCriticalAtPoint(int tx, int ty) throws BridgeException {
+        if (!Prefs.criticalConfirmEnabled(this)) return;
+        CriticalConfirmOverlay co = confirmOverlay;
+        if (co == null) return;
+        AccessibilityNodeInfo hit = findCriticalNodeAtPoint(tx, ty);
+        if (hit == null) return;
+        AccessibilityNodeInfo shapeNode = hit;
+        if (!shapeNode.isClickable()) {
+            AccessibilityNodeInfo cur = shapeNode;
+            for (int up = 0; up < 3 && cur != null; up++) {
+                cur = cur.getParent();
+                if (cur != null && cur.isClickable() && cur.isVisibleToUser()) {
+                    shapeNode = cur;
+                    break;
+                }
+            }
+        }
+        CriticalActionDetector.Category cat = detectCriticalCategory(hit, shapeNode);
+        if (cat == CriticalActionDetector.Category.NONE) return;
+        Rect r = visibleBounds(shapeNode);
+        runCriticalConfirmation(co, cat, r, tx, ty);
+    }
+
+    private void runCriticalConfirmation(
+            CriticalConfirmOverlay co,
+            CriticalActionDetector.Category cat,
+            Rect bounds,
+            int px,
+            int py) throws BridgeException {
+        int waitSeconds = Prefs.criticalConfirmSeconds(this);
+        boolean defaultApprove = Prefs.criticalConfirmDefaultApprove(this);
+        CriticalConfirmOverlay.Outcome outcome = co.confirm(cat, bounds, px, py, waitSeconds, defaultApprove);
+        recheckScreen();
+        if (outcome == CriticalConfirmOverlay.Outcome.CANCELLED
+                || outcome == CriticalConfirmOverlay.Outcome.AUTO_CANCELLED) {
+            throw BridgeException.notSent("cancelled_by_owner",
+                    outcome == CriticalConfirmOverlay.Outcome.CANCELLED
+                            ? "The owner cancelled this critical action on screen."
+                            : "This critical action was automatically cancelled after the countdown.")
+                    .withScreen();
+        }
+        if (outcome == CriticalConfirmOverlay.Outcome.INTERRUPTED) {
+            throw BridgeException.guarded("paused",
+                    "Confirmation was interrupted because the screen or DroidPod state changed.");
+        }
+    }
+
+    private CriticalActionDetector.Category detectCriticalCategory(
+            AccessibilityNodeInfo node,
+            AccessibilityNodeInfo promoted) {
+        ArrayList<String> labels = new ArrayList<>();
+        collectCriticalLabels(node, labels, 0);
+        if (promoted != null && !promoted.equals(node)) {
+            collectCriticalLabels(promoted, labels, 1);
+        }
+        return CriticalActionDetector.detect(labels.toArray(new String[0]));
+    }
+
+    private void collectCriticalLabels(AccessibilityNodeInfo node, List<String> out, int depth) {
+        if (node == null || depth > 2 || out.size() >= 12 || node.isPassword()) return;
+        CharSequence t = node.getText();
+        if (t != null) out.add(t.toString());
+        CharSequence d = node.getContentDescription();
+        if (d != null) out.add(d.toString());
+        if (Build.VERSION.SDK_INT >= 26) {
+            CharSequence h = node.getHintText();
+            if (h != null) out.add(h.toString());
+        }
+        String resId = node.getViewIdResourceName();
+        if (resId != null) {
+            int slash = resId.lastIndexOf('/');
+            out.add((slash >= 0 && slash + 1 < resId.length() ? resId.substring(slash + 1) : resId)
+                    .replace('_', ' ').replace('-', ' '));
+        }
+        if (depth < 2 && out.size() < 12) {
+            int count = Math.min(node.getChildCount(), 6);
+            for (int i = 0; i < count && out.size() < 12; i++) {
+                collectCriticalLabels(node.getChild(i), out, depth + 1);
+            }
+        }
+    }
+
+    private AccessibilityNodeInfo findCriticalNodeAtPoint(int tx, int ty) {
+        try {
+            List<AccessibilityWindowInfo> windows = windowsSafe();
+            Rect b = new Rect();
+            for (int i = windows.size() - 1; i >= 0; i--) {
+                AccessibilityWindowInfo w = windows.get(i);
+                if (w == null || w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                AccessibilityNodeInfo root = w.getRoot();
+                if (root == null) continue;
+                w.getBoundsInScreen(b);
+                if (!b.contains(tx, ty)) continue;
+                AccessibilityNodeInfo hit = deepestNodeAt(root, tx, ty, 0);
+                if (hit != null) return hit;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private AccessibilityNodeInfo deepestNodeAt(AccessibilityNodeInfo node, int tx, int ty, int depth) {
+        if (node == null || depth > 28 || !node.isVisibleToUser() || node.isPassword()) return null;
+        Rect b = new Rect();
+        node.getBoundsInScreen(b);
+        if (!b.contains(tx, ty)) return null;
+        int count = Math.min(node.getChildCount(), 24);
+        for (int i = count - 1; i >= 0; i--) {
+            AccessibilityNodeInfo child = deepestNodeAt(node.getChild(i), tx, ty, depth + 1);
+            if (child != null) return child;
+        }
+        return node.isClickable() || node.getText() != null || node.getContentDescription() != null
+                ? node : null;
     }
 
     /**

@@ -243,6 +243,13 @@ public class MainActivity extends Activity {
     private boolean syncingTermux;
     private TextView termuxStatus;
     private View termuxPermissionRow;
+    private Switch criticalConfirmSwitch;
+    private boolean syncingCriticalConfirm;
+    private TextView criticalDefaultApproveSeg;
+    private TextView criticalDefaultCancelSeg;
+    private TextView criticalWaitValue;
+    private Button criticalWaitMinus;
+    private Button criticalWaitPlus;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -927,6 +934,7 @@ public class MainActivity extends Activity {
 
         container.addView(buildBrowserCard(), topMargin(14));
         container.addView(buildScriptsCard(), topMargin(14));
+        container.addView(buildCriticalConfirmCard(), topMargin(14));
         container.addView(buildTermuxCard(), topMargin(14));
         container.addView(buildUpdatesCard(), topMargin(14));
 
@@ -1028,6 +1036,82 @@ public class MainActivity extends Activity {
         allow.setOnClickListener(v -> requestTermuxPermission());
         termuxPermissionRow = settingRow(getString(R.string.termux_permission_title), permissionDesc, allow);
         card.addView(termuxPermissionRow, topMargin(14));
+        return card;
+    }
+
+    private LinearLayout buildCriticalConfirmCard() {
+        LinearLayout card = card();
+        card.addView(text(getString(R.string.settings_critical_confirm_title), 16, TEXT, true));
+
+        View enabledRow = switchRow(R.string.critical_confirm_enabled_title,
+                R.string.critical_confirm_enabled_desc,
+                Prefs.criticalConfirmEnabled(this), on -> {
+                    if (!syncingCriticalConfirm) Prefs.setCriticalConfirmEnabled(this, on);
+                    updateUi();
+                });
+        criticalConfirmSwitch = (Switch) ((ViewGroup) enabledRow)
+                .getChildAt(((ViewGroup) enabledRow).getChildCount() - 1);
+        card.addView(enabledRow, topMargin(14));
+
+        addDivider(card, 14);
+        card.addView(text(getString(R.string.critical_confirm_default_label), 13, TEXT_DIM, true), topMargin(14));
+
+        LinearLayout segRow = new LinearLayout(this);
+        segRow.setOrientation(LinearLayout.HORIZONTAL);
+        segRow.setPadding(dp(3), dp(3), dp(3), dp(3));
+        GradientDrawable sbg = new GradientDrawable();
+        sbg.setCornerRadius(dp(10));
+        sbg.setColor(BG);
+        sbg.setStroke(dp(1), STROKE);
+        segRow.setBackground(sbg);
+
+        criticalDefaultApproveSeg = modeSegment(getString(R.string.critical_confirm_default_approve));
+        criticalDefaultApproveSeg.setOnClickListener(v -> {
+            Prefs.setCriticalConfirmDefaultApprove(this, true);
+            updateUi();
+        });
+        criticalDefaultCancelSeg = modeSegment(getString(R.string.critical_confirm_default_cancel));
+        criticalDefaultCancelSeg.setOnClickListener(v -> {
+            Prefs.setCriticalConfirmDefaultApprove(this, false);
+            updateUi();
+        });
+        segRow.addView(criticalDefaultApproveSeg,
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        slp.leftMargin = dp(4);
+        segRow.addView(criticalDefaultCancelSeg, slp);
+        card.addView(segRow, topMargin(8));
+
+        addDivider(card, 14);
+        LinearLayout stepper = new LinearLayout(this);
+        stepper.setOrientation(LinearLayout.HORIZONTAL);
+        stepper.setGravity(Gravity.CENTER_VERTICAL);
+
+        criticalWaitMinus = button("−", false);
+        criticalWaitMinus.setMinimumWidth(dp(44));
+        criticalWaitMinus.setOnClickListener(v -> {
+            Prefs.setCriticalConfirmSeconds(this, Prefs.criticalConfirmSeconds(this) - 1);
+            updateUi();
+        });
+
+        criticalWaitValue = text("", 14, TEXT, true);
+        criticalWaitValue.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT);
+
+        criticalWaitPlus = button("+", false);
+        criticalWaitPlus.setMinimumWidth(dp(44));
+        criticalWaitPlus.setOnClickListener(v -> {
+            Prefs.setCriticalConfirmSeconds(this, Prefs.criticalConfirmSeconds(this) + 1);
+            updateUi();
+        });
+
+        stepper.addView(criticalWaitMinus, wrap());
+        stepper.addView(criticalWaitValue, vlp);
+        stepper.addView(criticalWaitPlus, wrap());
+
+        TextView waitDesc = text(getString(R.string.critical_confirm_wait_desc), 12, TEXT_DIM, false);
+        waitDesc.setLineSpacing(dp(2), 1f);
+        card.addView(settingRow(getString(R.string.critical_confirm_wait_title), waitDesc, stepper), topMargin(14));
         return card;
     }
 
@@ -1290,6 +1374,27 @@ public class MainActivity extends Activity {
             termuxStatus.setTextColor(GREEN_TEXT);
         }
         termuxPermissionRow.setVisibility(termuxInstalled && !termuxPerm ? View.VISIBLE : View.GONE);
+
+        boolean ccEnabled = Prefs.criticalConfirmEnabled(this);
+        boolean ccApprove = Prefs.criticalConfirmDefaultApprove(this);
+        int ccSec = Prefs.criticalConfirmSeconds(this);
+        if (criticalConfirmSwitch.isChecked() != ccEnabled) {
+            syncingCriticalConfirm = true;
+            try {
+                criticalConfirmSwitch.setChecked(ccEnabled);
+            } finally {
+                syncingCriticalConfirm = false;
+            }
+        }
+        styleModeSegment(criticalDefaultApproveSeg, ccApprove);
+        styleSegTab(criticalDefaultCancelSeg, !ccApprove);
+        criticalDefaultApproveSeg.setEnabled(ccEnabled);
+        criticalDefaultCancelSeg.setEnabled(ccEnabled);
+        criticalDefaultApproveSeg.setAlpha(ccEnabled ? 1f : 0.45f);
+        criticalDefaultCancelSeg.setAlpha(ccEnabled ? 1f : 0.45f);
+        setText(criticalWaitValue, getString(R.string.critical_confirm_wait_value, ccSec));
+        setEnabled(criticalWaitMinus, ccEnabled && ccSec > Prefs.MIN_CRITICAL_CONFIRM_SECONDS);
+        setEnabled(criticalWaitPlus, ccEnabled && ccSec < Prefs.MAX_CRITICAL_CONFIRM_SECONDS);
 
         checksListBox.setVisibility(ui.showChecks ? View.VISIBLE : View.GONE);
         setText(checksSummaryText, ui.checksSummary);

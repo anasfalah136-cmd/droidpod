@@ -508,6 +508,22 @@
     <string name="termux_permission_desc">Permite que DroidPod envíe comandos a Termux. Puedes revocarlo en cualquier momento en Ajustes de Android.</string>
     <string name="termux_setup_btn">Copiar ajuste</string>
     <string name="termux_setup_label">Comando de configuración de Termux</string>
+    <!-- Critical action confirmation -->
+    <string name="critical_confirm_title_payment">Acción de pago</string>
+    <string name="critical_confirm_title_transfer">Acción de transferencia</string>
+    <string name="critical_confirm_title_destructive">Acción crítica</string>
+    <string name="critical_confirm_approve">Aprobar</string>
+    <string name="critical_confirm_auto_approve_in">Se aprueba en %1$d s si no cancelas</string>
+    <string name="critical_confirm_auto_cancel_in">Se cancela en %1$d s si no apruebas</string>
+    <string name="settings_critical_confirm_title">Guardia de acciones críticas</string>
+    <string name="critical_confirm_enabled_title">Confirmar acciones críticas</string>
+    <string name="critical_confirm_enabled_desc">Resalta pagos, transferencias y borrados en pantalla con un sonido suave y un aviso flotante de Aprobar / Cancelar.</string>
+    <string name="critical_confirm_default_label">Al terminar la cuenta</string>
+    <string name="critical_confirm_default_approve">Auto-aprobar</string>
+    <string name="critical_confirm_default_cancel">Auto-cancelar</string>
+    <string name="critical_confirm_wait_title">Tiempo de espera</string>
+    <string name="critical_confirm_wait_desc">Segundos antes de aplicar la opción por defecto (3–30 s).</string>
+    <string name="critical_confirm_wait_value">%1$ds</string>
     <!-- Share Inbox -->
     <string name="share_inbox_label">Bandeja de DroidPod</string>
     <string name="share_inbox_title">Añadir a la bandeja de DroidPod</string>

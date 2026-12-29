@@ -168,7 +168,7 @@ var activityCodes = func() map[string]bool {
 		"script_not_found",
 		"script_save_failed", "set_text_failed", "stale_input", "stale_node", "stale_screenshot", "storage_error", "storage_permission_required", "unknown_action", "unknown_selection", "unknown_tool",
 		"unsupported", "update_agents_off", "update_cancelled", "update_check_failed", "update_not_official",
-		"update_permission_missing", "update_running", "termux_failed", "termux_not_installed", "termux_permission_missing",
+		"update_permission_missing", "update_running", "cancelled_by_owner", "termux_failed", "termux_not_installed", "termux_permission_missing",
 		"termux_timeout", "wait_timeout", "wake_failed", activityOtherCode,
 	} {
 		m[c] = true

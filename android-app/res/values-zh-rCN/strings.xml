@@ -504,6 +504,22 @@
     <string name="termux_permission_desc">允许 DroidPod 向 Termux 发送命令。你可以随时在 Android 设置中撤销。</string>
     <string name="termux_setup_btn">复制设置</string>
     <string name="termux_setup_label">Termux 设置命令</string>
+    <!-- Critical action confirmation -->
+    <string name="critical_confirm_title_payment">支付操作</string>
+    <string name="critical_confirm_title_transfer">转账操作</string>
+    <string name="critical_confirm_title_destructive">重要操作</string>
+    <string name="critical_confirm_approve">确认</string>
+    <string name="critical_confirm_auto_approve_in">未取消将在 %1$d 秒后自动确认</string>
+    <string name="critical_confirm_auto_cancel_in">未确认将在 %1$d 秒后自动取消</string>
+    <string name="settings_critical_confirm_title">重要操作确认</string>
+    <string name="critical_confirm_enabled_title">重要操作前确认</string>
+    <string name="critical_confirm_enabled_desc">在执行支付、转账或删除按钮前在画面中高亮轮廓，并发出轻柔提示音和悬浮确认卡片。</string>
+    <string name="critical_confirm_default_label">倒计时结束时</string>
+    <string name="critical_confirm_default_approve">自动确认</string>
+    <string name="critical_confirm_default_cancel">自动取消</string>
+    <string name="critical_confirm_wait_title">等待时间</string>
+    <string name="critical_confirm_wait_desc">应用默认操作前的秒数（3–30 秒）。</string>
+    <string name="critical_confirm_wait_value">%1$d 秒</string>
     <!-- Share Inbox -->
     <string name="share_inbox_label">DroidPod 收件箱</string>
     <string name="share_inbox_title">添加到 DroidPod 收件箱</string>
