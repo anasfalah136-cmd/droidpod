@@ -80,6 +80,7 @@ public class MergedManifestTest {
                 P + "UPDATE_PACKAGES_WITHOUT_USER_ACTION",
                 P + "WAKE_LOCK",
                 P + "WRITE_EXTERNAL_STORAGE",
+                "com.termux.permission.RUN_COMMAND",
                 "me.hyunseob.droidpod.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")), found);
     }
 

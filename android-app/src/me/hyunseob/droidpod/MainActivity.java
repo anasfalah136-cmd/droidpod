@@ -1387,7 +1387,7 @@ public class MainActivity extends Activity {
             }
         }
         styleModeSegment(criticalDefaultApproveSeg, ccApprove);
-        styleSegTab(criticalDefaultCancelSeg, !ccApprove);
+        styleModeSegment(criticalDefaultCancelSeg, !ccApprove);
         criticalDefaultApproveSeg.setEnabled(ccEnabled);
         criticalDefaultCancelSeg.setEnabled(ccEnabled);
         criticalDefaultApproveSeg.setAlpha(ccEnabled ? 1f : 0.45f);

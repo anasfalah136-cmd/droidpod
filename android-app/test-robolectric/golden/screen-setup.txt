@@ -417,6 +417,40 @@ ScrollView
               Text "tidy" color=#FFF1F3F5 size=14
               Text "Runs: 0" color=#FF9AA4B0 size=12 top=2
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          Text "Critical action guard" color=#FFF1F3F5 size=16
+          LinearLayout top=14
+            LinearLayout
+              Text "Confirm critical actions" color=#FFF1F3F5 size=14
+              Text "Highlights payments, transfers and destructive buttons on screen with a soft chime and a floating Approve / Cancel prompt." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 on desc="Confirm critical actions"
+          View bg=#FF2A3038 top=14
+          Text "When countdown ends" color=#FF9AA4B0 size=13 top=14
+          LinearLayout bg=#FF141619 stroke=#FF2A3038/1 pad=3,3,3,3 top=8
+            Text "Auto-approve" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=10,10,10,10 tappable
+            Text "Auto-cancel" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=10,10,10,10 tappable
+          View bg=#FF2A3038 top=14
+          LinearLayout top=14
+            LinearLayout
+              Text "Wait time" color=#FFF1F3F5 size=14
+              Text "Seconds before the default choice applies (3–30 s)." color=#FF9AA4B0 size=12 top=2
+            LinearLayout
+              Button "−" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+              Text "10s" color=#FFF1F3F5 size=14
+              Button "+" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          Text "Termux" color=#FFF1F3F5 size=16
+          LinearLayout top=14
+            LinearLayout
+              Text "Allow Termux commands" color=#FFF1F3F5 size=14
+              Text "Paired agents can run any command in Termux, install packages, and read output. Requires allow-external-apps=true in ~/.termux/termux.properties." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Allow Termux commands"
+          View bg=#FF2A3038 top=14
+          LinearLayout top=14
+            LinearLayout
+              Text "Termux status" color=#FFF1F3F5 size=14
+              Text "Termux (com.termux) is not installed on this phone." color=#FF9AA4B0 size=12 top=2
+            Button "Copy setup" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           Text "Updates" color=#FFF1F3F5 size=16
           LinearLayout top=14
             LinearLayout
