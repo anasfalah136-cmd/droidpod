@@ -617,7 +617,8 @@ public class BrowserActivityTest {
             activity.pause().stop();
             assertTrue(ReflectionHelpers.getField(overlay, "shownHint"));
             activity.restart().start().resume();
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4));
+            // Wait past the 3 s lease, red completion fade (1.75 s) + 250 ms detach fallback, and 1 s poll.
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6));
             assertTrue(ReflectionHelpers.getField(overlay, "browser"));
         } finally {
             overlay.destroy();
