@@ -392,7 +392,11 @@ final class DeviceControl {
             case "security": settingsAction = Settings.ACTION_SECURITY_SETTINGS; break;
             case "date": settingsAction = Settings.ACTION_DATE_SETTINGS; break;
             case "accessibility": settingsAction = Settings.ACTION_ACCESSIBILITY_SETTINGS; break;
-            case "notifications": settingsAction = Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS; break;
+            case "notifications":
+                settingsAction = Build.VERSION.SDK_INT >= 33
+                        ? Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS
+                        : Settings.ACTION_SETTINGS;
+                break;
             case "settings": settingsAction = Settings.ACTION_SETTINGS; break;
             default:
                 throw BridgeException.notSent("invalid_args", "Unknown settings panel: " + panel);

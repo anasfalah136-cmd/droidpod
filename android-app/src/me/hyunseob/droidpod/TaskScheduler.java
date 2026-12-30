@@ -84,13 +84,14 @@ final class TaskScheduler {
         Intent open = new Intent(ctx, MainActivity.class);
         open.putExtra(MainActivity.EXTRA_OPEN_TASKS, true);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent contentPi = PendingIntent.getActivity(ctx, ALARM_REQ + notificationOffset(item.id),
+        int reqBase = ALARM_REQ + 1 + notificationOffset(item.id) * 2;
+        PendingIntent contentPi = PendingIntent.getActivity(ctx, reqBase,
                 open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
         Intent done = new Intent(ctx, TaskAlarmReceiver.class)
                 .setAction(TaskAlarmReceiver.ACTION_DONE)
                 .putExtra(TaskAlarmReceiver.EXTRA_TASK_ID, item.id);
-        PendingIntent donePi = PendingIntent.getBroadcast(ctx, ALARM_REQ + notificationOffset(item.id) + 1000,
+        PendingIntent donePi = PendingIntent.getBroadcast(ctx, reqBase + 1,
                 done, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
@@ -123,7 +124,7 @@ final class TaskScheduler {
     }
 
     private static int notificationOffset(String id) {
-        return Math.abs(id.hashCode() % 10000);
+        return Math.floorMod(id.hashCode(), 10000);
     }
 
     static int notificationId(String id) {

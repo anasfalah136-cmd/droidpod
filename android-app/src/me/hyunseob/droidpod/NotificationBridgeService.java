@@ -546,11 +546,8 @@ public class NotificationBridgeService extends NotificationListenerService {
     }
 
     /**
-     * Sends a RemoteInput reply. With an operation_id the call is idempotent:
-     * a repeat returns the first call's result instead of sending again. The
-     * id belongs to the client that chose it and to this one message.
-     *
-     * @param client the paired client that is calling, as tsfunnel names it
+     * Dismisses a single clearable notification by key, or all non-protected
+     * clearable notifications when {@code all:true}.
      */
     private static final Set<String> DISMISS_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "notification_key", "all")));
@@ -617,6 +614,13 @@ public class NotificationBridgeService extends NotificationListenerService {
                 .put("package", match.getPackageName());
     }
 
+    /**
+     * Sends a RemoteInput reply. With an operation_id the call is idempotent:
+     * a repeat returns the first call's result instead of sending again. The
+     * id belongs to the client that chose it and to this one message.
+     *
+     * @param client the paired client that is calling, as tsfunnel names it
+     */
     private static final Set<String> REPLY_KEYS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
             "reply_key", "message", "operation_id", "allow_duplicate")));
 

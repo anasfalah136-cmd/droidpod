@@ -4010,8 +4010,19 @@ public class PhoneAccessibilityService extends AccessibilityService {
         aimCursorAt(target, false, waitCursor(settleMode));
         Rect confirmRect = visibleBounds(target);
         Rect customBounds = confirmBoundsJson != null ? mapConfirmBounds(p, confirmBoundsJson, screenContext()) : null;
-        int confirmPx = confirmRect != null ? confirmRect.centerX() : 0;
-        int confirmPy = confirmRect != null ? confirmRect.centerY() : 0;
+        int confirmPx;
+        int confirmPy;
+        if (confirmRect != null && !confirmRect.isEmpty()) {
+            confirmPx = confirmRect.centerX();
+            confirmPy = confirmRect.centerY();
+        } else if (customBounds != null && !customBounds.isEmpty()) {
+            confirmPx = customBounds.centerX();
+            confirmPy = customBounds.centerY();
+        } else {
+            int[] fallbackSize = screenSize();
+            confirmPx = fallbackSize[0] / 2;
+            confirmPy = fallbackSize[1] / 2;
+        }
         confirmIfRequested(confirm, customBounds, confirmRect, confirmPx, confirmPy);
         long at = now();
         if (!preferGesture && actionable != null) {
@@ -4101,15 +4112,25 @@ public class PhoneAccessibilityService extends AccessibilityService {
         int by = strictInt(cb, "y", true);
         int bw = strictInt(cb, "width", true);
         int bh = strictInt(cb, "height", true);
+        if (bw <= 0 || bh <= 0) {
+            throw BridgeException.notSent("invalid_args",
+                    "confirm_bounds width and height must be positive.");
+        }
+        long rightExcl = (long) bx + (long) bw;
+        long bottomExcl = (long) by + (long) bh;
+        if (rightExcl > Integer.MAX_VALUE || bottomExcl > Integer.MAX_VALUE) {
+            throw BridgeException.notSent("out_of_bounds",
+                    "confirm_bounds is outside the " + ctx.width + "x" + ctx.height + " screen.");
+        }
         Screenshot shot = Screenshot.forCoordinates(lastScreenshotFor(p), p, cb, ctx);
         Rect r;
         if (shot != null) {
             int[] p1 = shot.map(bx, by);
-            int[] p2 = shot.map(bx + bw - 1, by + bh - 1);
+            int[] p2 = shot.map((int) (rightExcl - 1L), (int) (bottomExcl - 1L));
             r = new Rect(Math.min(p1[0], p2[0]), Math.min(p1[1], p2[1]),
                     Math.max(p1[0], p2[0]) + 1, Math.max(p1[1], p2[1]) + 1);
         } else {
-            r = new Rect(bx, by, bx + bw, by + bh);
+            r = new Rect(bx, by, (int) rightExcl, (int) bottomExcl);
         }
         if (!r.intersect(0, 0, ctx.width, ctx.height) || r.width() < 4 || r.height() < 4) {
             throw BridgeException.notSent("out_of_bounds",

@@ -1,6 +1,7 @@
 package me.hyunseob.droidpod;
 
 import android.content.Context;
+import android.util.Log;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -222,12 +223,16 @@ final class TaskStore {
             }
             case "check": {
                 boolean c = !p.has("checked") || p.isNull("checked") || p.optBoolean("checked", true);
-                TaskItem updated = check(ctx, p.optString("id", ""), c);
+                String id = p.optString("id", "").trim();
+                TaskItem updated = check(ctx, id, c);
+                if (c) TaskScheduler.cancelNotification(ctx, id);
                 TaskScheduler.reschedule(ctx);
                 return new JSONObject().put("outcome", BridgeException.SENT).put("task", updated.toJson());
             }
             case "delete": {
-                delete(ctx, p.optString("id", ""));
+                String id = p.optString("id", "").trim();
+                delete(ctx, id);
+                TaskScheduler.cancelNotification(ctx, id);
                 TaskScheduler.reschedule(ctx);
                 return new JSONObject().put("outcome", BridgeException.SENT).put("deleted", true);
             }
@@ -309,7 +314,8 @@ final class TaskStore {
                     if (obj != null) items.add(TaskItem.fromJson(obj));
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            Log.w("DroidPod", "TaskStore load failed: " + e.getClass().getSimpleName());
         }
         recomputeNextDueLocked();
     }
@@ -335,7 +341,8 @@ final class TaskStore {
                 }
                 tmp.delete();
             }
-        } catch (IOException | JSONException ignored) {
+        } catch (IOException | JSONException e) {
+            Log.w("DroidPod", "TaskStore persist failed: " + e.getClass().getSimpleName());
         }
     }
 }

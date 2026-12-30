@@ -2,6 +2,7 @@ package me.hyunseob.droidpod;
 
 import java.security.SecureRandom;
 import java.time.ZoneId;
+import java.util.Locale;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -231,44 +232,85 @@ final class TaskItem {
             season = p.isNull("season") ? "" : TaskSchedule.normalizeSeason(p.optString("season", ""));
         }
 
-        if (p.has("schedule_mode") && !p.isNull("schedule_mode")) {
+        String oldMode = scheduleMode;
+        boolean explicitMode = p.has("schedule_mode");
+        if (explicitMode && !p.isNull("schedule_mode")) {
             scheduleChanged = true;
-            String m = p.optString("schedule_mode", "").trim().toLowerCase();
+            String m = p.optString("schedule_mode", "").trim().toLowerCase(Locale.US);
             if (!MODE_NONE.equals(m) && !MODE_ONCE.equals(m) && !MODE_INTERVAL.equals(m)
                     && !MODE_CALENDAR.equals(m) && !MODE_SEASON.equals(m)) {
                 throw BridgeException.notSent("schedule_invalid", "Unknown schedule_mode: " + m);
             }
             scheduleMode = m;
-            if (MODE_NONE.equals(scheduleMode)) clearScheduleFields();
-        } else if (creating || scheduleChanged) {
-            if (!p.has("schedule_mode") && creating) {
-                scheduleMode = inferScheduleMode();
-            } else if (!creating && p.has("schedule_mode") && p.isNull("schedule_mode")) {
-                scheduleMode = MODE_NONE;
+            if (MODE_NONE.equals(scheduleMode)) {
                 clearScheduleFields();
-            } else if (!creating && MODE_NONE.equals(scheduleMode) && hasAnyScheduleField()) {
-                scheduleMode = inferScheduleMode();
+            } else if (!creating && !oldMode.equals(scheduleMode)) {
+                clearIncompatibleScheduleFields(scheduleMode, p);
             }
+        } else if (!creating && explicitMode && p.isNull("schedule_mode")) {
+            scheduleChanged = true;
+            scheduleMode = MODE_NONE;
+            clearScheduleFields();
+        } else if (creating) {
+            scheduleMode = inferScheduleMode();
+        } else if (scheduleChanged && MODE_NONE.equals(scheduleMode) && hasAnyScheduleField()) {
+            scheduleMode = inferScheduleMode();
         }
 
         if (p.has("kind") && !p.isNull("kind")) {
-            String k = p.optString("kind", "").trim().toLowerCase();
+            String k = p.optString("kind", "").trim().toLowerCase(Locale.US);
             if (!KIND_TIMED.equals(k) && !KIND_CHECKLIST.equals(k)) {
                 throw BridgeException.notSent("invalid_args", "kind must be timed or checklist.");
             }
             kind = k;
-        } else if (creating || p.has("schedule_mode")) {
+        } else if (creating || explicitMode || (KIND_CHECKLIST.equals(kind) && !MODE_NONE.equals(scheduleMode))) {
             kind = MODE_NONE.equals(scheduleMode) ? KIND_CHECKLIST : KIND_TIMED;
         }
 
+        if (KIND_CHECKLIST.equals(kind) && !explicitMode && !creating) {
+            scheduleMode = MODE_NONE;
+            clearScheduleFields();
+        }
         if (KIND_CHECKLIST.equals(kind) && MODE_NONE.equals(scheduleMode)) {
             clearScheduleFields();
         }
-        if (MODE_NONE.equals(scheduleMode) && KIND_TIMED.equals(kind) && p.has("schedule_mode") && !creating) {
+        if (MODE_NONE.equals(scheduleMode) && KIND_TIMED.equals(kind) && explicitMode && !creating) {
             kind = KIND_CHECKLIST;
         }
 
         recomputeSchedule(nowMs, tz, scheduleChanged || creating);
+    }
+
+    private void clearIncompatibleScheduleFields(String newMode, JSONObject p) {
+        if (MODE_ONCE.equals(newMode)) {
+            if (!p.has("interval_value")) intervalValue = 0;
+            if (!p.has("interval_unit")) intervalUnit = "";
+            if (!p.has("season")) season = "";
+            if (!p.has("day_of_week")) dayOfWeek = null;
+        } else if (MODE_INTERVAL.equals(newMode)) {
+            if (!p.has("year")) year = null;
+            if (!p.has("month")) month = null;
+            if (!p.has("day")) day = null;
+            if (!p.has("hour")) hour = null;
+            if (!p.has("minute")) minute = null;
+            if (!p.has("second")) second = null;
+            if (!p.has("day_of_week")) dayOfWeek = null;
+            if (!p.has("season")) season = "";
+            if (!p.has("trigger_at")) triggerAt = 0L;
+        } else if (MODE_CALENDAR.equals(newMode)) {
+            if (!p.has("interval_value")) intervalValue = 0;
+            if (!p.has("interval_unit")) intervalUnit = "";
+            if (!p.has("season")) season = "";
+            if (!p.has("trigger_at")) triggerAt = 0L;
+        } else if (MODE_SEASON.equals(newMode)) {
+            if (!p.has("interval_value")) intervalValue = 0;
+            if (!p.has("interval_unit")) intervalUnit = "";
+            if (!p.has("day_of_week")) dayOfWeek = null;
+            if (!p.has("month")) month = null;
+            if (!p.has("day")) day = null;
+            if (!p.has("trigger_at")) triggerAt = 0L;
+        }
+        nextTriggerAt = 0L;
     }
 
     private void clearScheduleFields() {
