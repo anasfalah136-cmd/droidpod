@@ -156,17 +156,27 @@ public class BrowserActivityTest {
         TestApp.running(TestApp.service());
         var notifications = shadowOf(ctx.getSystemService(NotificationManager.class));
         BridgeService.refreshOngoingNotification();
-        Notification.Action action = notifications.getNotification(1).actions[0];
+        Notification.Action[] actions = notifications.getNotification(1).actions;
+        assertEquals(2, actions.length);
+        assertEquals(ctx.getString(R.string.action_pause), actions[0].title.toString());
+        assertTrue((shadowOf(actions[0].actionIntent).getFlags() & PendingIntent.FLAG_IMMUTABLE) != 0);
+        assertEquals("me.hyunseob.droidpod.ACTION_TOGGLE_PAUSE",
+                shadowOf(actions[0].actionIntent).getSavedIntent().getAction());
+        Notification.Action action = actions[1];
         assertEquals(ctx.getString(R.string.browser_open), action.title.toString());
         assertTrue((shadowOf(action.actionIntent).getFlags() & PendingIntent.FLAG_IMMUTABLE) != 0);
         assertManualLaunch(shadowOf(action.actionIntent).getSavedIntent());
         BrowserRpc.setEnabled(ctx, false, until());
-        assertNull(notifications.getNotification(1).actions);
+        actions = notifications.getNotification(1).actions;
+        assertEquals(1, actions.length);
+        assertEquals(ctx.getString(R.string.action_pause), actions[0].title.toString());
         BrowserRpc.setEnabled(ctx, true, until());
-        assertEquals(1, notifications.getNotification(1).actions.length);
+        assertEquals(2, notifications.getNotification(1).actions.length);
         InputPauseGuard.setPaused(ctx, true);
         BridgeService.refreshOngoingNotification();
-        assertNull(notifications.getNotification(1).actions);
+        actions = notifications.getNotification(1).actions;
+        assertEquals(1, actions.length);
+        assertEquals(ctx.getString(R.string.action_resume), actions[0].title.toString());
     }
 
     @Test public void onlyTheOmniboxOptsOutOfAutofill() throws Exception {

@@ -157,7 +157,7 @@ public class TaskSchedulerAndPowerTest {
 
         // Verify deleted
         JSONObject getDeleted = dispatch("tasks", new JSONObject().put("action", "get").put("id", id1));
-        assertEquals("failed", getDeleted.getString("outcome"));
+        assertEquals("not_sent", getDeleted.getString("outcome"));
         assertEquals("scheduler_task_not_found", getDeleted.getString("error_code"));
     }
 

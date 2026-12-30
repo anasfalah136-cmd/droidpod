@@ -675,6 +675,8 @@ public class PhoneAccessibilityService extends AccessibilityService {
             case "raw": case "long_click": case "double_click": case "return_tree": case "return_screenshot":
             case "append": case "ime_fallback": case "submit": case "exact": case "allow_deep_link":
             case "only_replyable": case "allow_duplicate": case "confirm":
+            case "all": case "include_system": case "include_non_launcher": case "include_details":
+            case "background":
                 strictBool(p, key, input);
                 return;
             case "node_id": case "from_node_id": case "to_node_id":
@@ -688,6 +690,7 @@ public class PhoneAccessibilityService extends AccessibilityService {
             case "max_text_len": case "max_nodes": case "max": case "limit": case "max_scrolls": case "max_items":
             case "duration_ms": case "hold_ms": case "repeat": case "timeout_ms":
             case "max_width": case "quality": case "grid_step":
+            case "level": case "percent":
                 strictInt(p, key, input);
                 return;
             case "scale": case "zoom":
